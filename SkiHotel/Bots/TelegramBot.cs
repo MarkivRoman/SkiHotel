@@ -13,6 +13,7 @@ using Telegram.Bot;
 using Telegram.Bot.Polling;
 using Telegram.Bot.Types;
 using Telegram.Bot.Types.Enums;
+using Telegram.Bot.Types.Payments;
 using Telegram.Bot.Types.ReplyMarkups;
 
 namespace SkiHotel
@@ -94,6 +95,15 @@ namespace SkiHotel
         public long? LastChatId { get; set; }
     }
 
+    public class BotChatMessage
+    {
+        public int Id { get; set; }
+        public long ChatId { get; set; }
+        public string Sender { get; set; } = "";
+        public string MessageText { get; set; } = "";
+        public DateTime SentAt { get; set; }
+    }
+
     public class DraftOrder
     {
         public int Days { get; set; } = 1;
@@ -104,7 +114,6 @@ namespace SkiHotel
         public decimal TotalPrice { get; set; } = 0m;
 
         public string PendingFullName { get; set; } = "";
-        public string PendingPhone { get; set; } = "";
         public string PendingEmail { get; set; } = "";
         public int PendingHeight { get; set; } = 0;
         public int PendingWeight { get; set; } = 0;
@@ -117,14 +126,14 @@ namespace SkiHotel
         public string Language { get; set; } = "uk";
         public int? LoggedInAccountId { get; set; }
         public string Step { get; set; } = "None";
-
-        public string PendingUsername { get; set; }
         public DraftOrder Draft { get; set; } = new DraftOrder();
     }
 
     public class TelegramBotHandler
     {
         private const int OrderCooldownSeconds = 20;
+        private const string BotToken = "8697508694:AAG5voEsyUVLzPqvN7TXbUme7XKO-mx69hE";
+        private const string PaymentProviderToken = "1661751239:TEST:7j9B-AgHW-ZTm0-oOJ0";
 
         private static ITelegramBotClient _botClient;
         private static CancellationTokenSource _cts;
@@ -135,6 +144,9 @@ namespace SkiHotel
         private static readonly ConcurrentDictionary<long, DateTime> LastOrderTimeByChat = new ConcurrentDictionary<long, DateTime>();
         private static readonly HashSet<string> SentOrderSignatures = new HashSet<string>();
         private static readonly HashSet<string> ProcessedCallbacks = new HashSet<string>();
+        private static readonly List<BotChatMessage> InMemoryMessages = new List<BotChatMessage>();
+
+        public static event Action<long, string, string> OnClientMessageReceived;
 
         private static bool HasValidCharacters(string input)
         {
@@ -149,13 +161,22 @@ namespace SkiHotel
             return false;
         }
 
+        private static string NormalizePhone(string rawPhone)
+        {
+            if (string.IsNullOrWhiteSpace(rawPhone)) return "";
+            string digits = new string(rawPhone.Where(char.IsDigit).ToArray());
+            if (digits.StartsWith("0") && digits.Length == 10)
+                digits = "38" + digits;
+            return "+" + digits;
+        }
+
         public static void StartBot()
         {
             try
             {
                 LocalizationManager.LoadLanguages();
 
-                _botClient = new TelegramBotClient("8697508694:AAG5voEsyUVLzPqvN7TXbUme7XKO-mx69hE");
+                _botClient = new TelegramBotClient(BotToken);
                 _cts = new CancellationTokenSource();
 
                 _botClient.StartReceiving(
@@ -171,6 +192,8 @@ namespace SkiHotel
                 Console.WriteLine(LocalizationManager.Get("uk", "BotStartError", ex.Message));
             }
         }
+
+        #region Public Methods for WinForms (Notifications & Live Chat)
 
         public static async Task SendNewOrderNotificationAsync(Order order)
         {
@@ -191,7 +214,8 @@ namespace SkiHotel
                 $"📞 Телефон: {(string.IsNullOrWhiteSpace(order.Phone) ? "-" : order.Phone)}\n" +
                 $"📧 Email: {(string.IsNullOrWhiteSpace(order.Email) ? "-" : order.Email)}\n" +
                 $"📅 Днів: {order.SkiPassDays}\n" +
-                $"💰 Сума: {order.TotalPrice} UAH";
+                $"💰 Сума: {order.TotalPrice} UAH\n" +
+                $"📌 Статус: {order.Status}";
 
             foreach (long adminId in AdminChatIds)
             {
@@ -228,12 +252,12 @@ namespace SkiHotel
                   $"Dear *{order.ClientName}*, your payment/booking has been confirmed by our administrator!\n" +
                   $"📅 Days: *{order.SkiPassDays}*\n" +
                   $"💰 Total: *{order.TotalPrice} UAH*\n\n" +
-                  $"We warmly look forward to welcoming you at *SkiHotel*! Pack your winter spirit and get ready for unforgettable mountain slopes! 🏔️⛷️"
+                  $"We warmly look forward to welcoming you at *SkiHotel*! 🏔️⛷️"
                 : $"🎉 *Бронювання #{order.Id} підтверджено!*\n\n" +
                   $"Шановний(-а) *{order.ClientName}*, наш адміністратор підтвердив ваше замовлення!\n" +
                   $"📅 Кількість днів: *{order.SkiPassDays}*\n" +
                   $"💰 Сума: *{order.TotalPrice} грн*\n\n" +
-                  $"Щиро чекаємо на вас у *SkiHotel*! Готуйте гарний настрій — попереду незабутні схили та теплий відпочинок у горах! 🏔️⛷️";
+                  $"Щиро чекаємо на вас у *SkiHotel*! 🏔️⛷️";
 
             try
             {
@@ -249,17 +273,125 @@ namespace SkiHotel
             }
         }
 
-        #region Database Operations for BotAccounts
+        public static async Task<bool> SendMessageFromAdminAsync(long chatId, string text)
+        {
+            if (_botClient == null || string.IsNullOrWhiteSpace(text))
+                return false;
 
-        private static BotAccount GetAccountByUsername(string username)
+            try
+            {
+                await _botClient.SendMessage(
+                    chatId: chatId,
+                    text: $"💬 *Адміністратор SkiHotel:*\n{text.Trim()}",
+                    parseMode: ParseMode.Markdown
+                );
+
+                SaveChatMessage(chatId, "Admin", text.Trim());
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error sending message from admin to {chatId}: {ex.Message}");
+                return false;
+            }
+        }
+
+        public static List<BotAccount> GetAllLinkedAccounts()
+        {
+            var list = new List<BotAccount>();
+            using (var conn = Database.GetConnection())
+            {
+                conn.Open();
+                string query = "SELECT * FROM BotAccounts WHERE LastChatId IS NOT NULL ORDER BY Id DESC";
+                using (var cmd = new SqlCommand(query, conn))
+                using (var reader = cmd.ExecuteReader())
+                {
+                    while (reader.Read())
+                    {
+                        list.Add(MapBotAccount(reader));
+                    }
+                }
+            }
+            return list;
+        }
+
+        public static List<BotChatMessage> GetChatHistory(long chatId)
+        {
+            var list = new List<BotChatMessage>();
+            using (var conn = Database.GetConnection())
+            {
+                conn.Open();
+                string query = "SELECT Id, ChatId, Sender, MessageText, SentAt FROM BotChatMessages WHERE ChatId = @ChatId ORDER BY SentAt ASC, Id ASC";
+                using (var cmd = new SqlCommand(query, conn))
+                {
+                    cmd.Parameters.AddWithValue("@ChatId", chatId);
+                    using (var reader = cmd.ExecuteReader())
+                    {
+                        while (reader.Read())
+                        {
+                            list.Add(new BotChatMessage
+                            {
+                                Id = Convert.ToInt32(reader["Id"]),
+                                ChatId = Convert.ToInt64(reader["ChatId"]),
+                                Sender = reader["Sender"].ToString(),
+                                MessageText = reader["MessageText"].ToString(),
+                                SentAt = Convert.ToDateTime(reader["SentAt"])
+                            });
+                        }
+                    }
+                }
+            }
+            return list;
+        }
+
+        private static void SaveChatMessage(long chatId, string sender, string text)
         {
             using (var conn = Database.GetConnection())
             {
                 conn.Open();
-                string query = "SELECT * FROM BotAccounts WHERE LOWER(Username) = LOWER(@Username)";
+                string query = "INSERT INTO BotChatMessages (ChatId, Sender, MessageText, SentAt) VALUES (@ChatId, @Sender, @Text, @SentAt)";
                 using (var cmd = new SqlCommand(query, conn))
                 {
-                    cmd.Parameters.AddWithValue("@Username", username.Trim());
+                    cmd.Parameters.AddWithValue("@ChatId", chatId);
+                    cmd.Parameters.AddWithValue("@Sender", sender);
+                    cmd.Parameters.AddWithValue("@Text", text);
+                    cmd.Parameters.AddWithValue("@SentAt", DateTime.Now);
+                    cmd.ExecuteNonQuery();
+                }
+            }
+        }
+
+        #endregion
+
+        #region Database Operations for BotAccounts & Payments
+
+        private static BotAccount GetAccountByPhone(string normalizedPhone)
+        {
+            using (var conn = Database.GetConnection())
+            {
+                conn.Open();
+                string query = "SELECT TOP 1 * FROM BotAccounts WHERE Phone = @Phone";
+                using (var cmd = new SqlCommand(query, conn))
+                {
+                    cmd.Parameters.AddWithValue("@Phone", normalizedPhone);
+                    using (var reader = cmd.ExecuteReader())
+                    {
+                        if (!reader.Read()) return null;
+                        return MapBotAccount(reader);
+                    }
+                }
+            }
+        }
+
+        private static BotAccount GetAccountByChatId(long chatId)
+        {
+            using (var conn = Database.GetConnection())
+            {
+                conn.Open();
+                string query = "SELECT TOP 1 * FROM BotAccounts WHERE LastChatId = @ChatId AND Phone <> ''";
+                using (var cmd = new SqlCommand(query, conn))
+                {
+                    cmd.Parameters.AddWithValue("@ChatId", chatId);
                     using (var reader = cmd.ExecuteReader())
                     {
                         if (!reader.Read()) return null;
@@ -299,7 +431,7 @@ namespace SkiHotel
             }
         }
 
-        private static BotAccount CreateBotAccount(string username, string passwordHash, string lang, long chatId)
+        private static BotAccount CreateBotAccountByPhone(string phone, string fullName, string lang, long chatId)
         {
             using (var conn = Database.GetConnection())
             {
@@ -308,14 +440,14 @@ namespace SkiHotel
                     INSERT INTO BotAccounts 
                     (Username, PasswordHash, Language, FullName, Phone, Email, Height, Weight, ShoeSize, SkillLevel, LastChatId)
                     VALUES 
-                    (@Username, @PasswordHash, @Language, '', '', '', 0, 0, 0, 'Beginner', @ChatId);
+                    (@Phone, 'phone_auth', @Language, @FullName, @Phone, '', 0, 0, 0, 'Beginner', @ChatId);
                     SELECT SCOPE_IDENTITY();";
 
                 using (var cmd = new SqlCommand(query, conn))
                 {
-                    cmd.Parameters.AddWithValue("@Username", username.Trim());
-                    cmd.Parameters.AddWithValue("@PasswordHash", passwordHash);
+                    cmd.Parameters.AddWithValue("@Phone", phone);
                     cmd.Parameters.AddWithValue("@Language", lang);
+                    cmd.Parameters.AddWithValue("@FullName", fullName ?? "");
                     cmd.Parameters.AddWithValue("@ChatId", chatId);
 
                     int newId = Convert.ToInt32(cmd.ExecuteScalar());
@@ -359,6 +491,36 @@ namespace SkiHotel
             }
         }
 
+        private static void LinkOrdersToChatIdByPhone(string phone, long chatId)
+        {
+            if (string.IsNullOrWhiteSpace(phone)) return;
+            using (var conn = Database.GetConnection())
+            {
+                conn.Open();
+                string query = "UPDATE Orders SET BotChatId = @ChatId WHERE Phone = @Phone AND (BotChatId IS NULL OR BotChatId <> @ChatId)";
+                using (var cmd = new SqlCommand(query, conn))
+                {
+                    cmd.Parameters.AddWithValue("@ChatId", chatId);
+                    cmd.Parameters.AddWithValue("@Phone", phone);
+                    cmd.ExecuteNonQuery();
+                }
+            }
+        }
+
+        private static void MarkOrderAsPaid(int orderId)
+        {
+            using (var conn = Database.GetConnection())
+            {
+                conn.Open();
+                string query = "UPDATE Orders SET Status = 'Booked' WHERE Id = @Id";
+                using (var cmd = new SqlCommand(query, conn))
+                {
+                    cmd.Parameters.AddWithValue("@Id", orderId);
+                    cmd.ExecuteNonQuery();
+                }
+            }
+        }
+
         private static BotAccount MapBotAccount(SqlDataReader reader)
         {
             return new BotAccount
@@ -385,15 +547,15 @@ namespace SkiHotel
             {
                 conn.Open();
                 string query = @"
-                    SELECT TOP 3 * FROM Orders
+                    SELECT TOP 5 * FROM Orders
                     WHERE (@ChatId IS NOT NULL AND BotChatId = @ChatId)
-                       OR (@FullName <> '' AND LOWER(ClientName) = LOWER(@FullName))
+                       OR (@Phone <> '' AND Phone = @Phone)
                     ORDER BY Id DESC";
 
                 using (var cmd = new SqlCommand(query, conn))
                 {
                     cmd.Parameters.AddWithValue("@ChatId", (object)account.LastChatId ?? DBNull.Value);
-                    cmd.Parameters.AddWithValue("@FullName", account.FullName ?? "");
+                    cmd.Parameters.AddWithValue("@Phone", account.Phone ?? "");
 
                     using (var reader = cmd.ExecuteReader())
                     {
@@ -424,8 +586,7 @@ namespace SkiHotel
             bool isUk = lang != "en";
             switch (key)
             {
-                case "Login": return isUk ? "🔐 Увійти" : "🔐 Login";
-                case "Register": return isUk ? "🆕 Створити користувача" : "🆕 Create User";
+                case "SharePhone": return isUk ? "📱 Поділитися номером телефону" : "📱 Share Phone Number";
                 case "Language": return isUk ? "🌐 Змінити мову" : "🌐 Change Language";
                 case "About": return isUk ? "ℹ️ Про нас" : "ℹ️ About Us";
                 case "Main": return isUk ? "🏠 Головне меню" : "🏠 Main Menu";
@@ -434,7 +595,8 @@ namespace SkiHotel
                 case "UpdateParams": return isUk ? "✏️ Змінити параметри" : "✏️ Update Parameters";
                 case "OrderInfo": return isUk ? "📄 Інформація про замовлення" : "📄 Order Information";
                 case "Order": return isUk ? "⛷️ Замовити" : "⛷️ Order";
-                case "Logout": return isUk ? "🚪 Вийти з акаунту" : "🚪 Logout";
+                case "ContactAdmin": return isUk ? "💬 Написати адміністратору" : "💬 Message Administrator";
+                case "Logout": return isUk ? "🚪 Відв'язати номер" : "🚪 Unlink Phone";
 
                 case "Yes": return isUk ? "✅ Так" : "✅ Yes";
                 case "No": return isUk ? "❌ Ні" : "❌ No";
@@ -476,9 +638,9 @@ namespace SkiHotel
         private static string FormatOrderStatus(string status, string lang)
         {
             bool isUk = lang != "en";
-            if (status == "Booked" || status == "Заброньовано")
-                return isUk ? "✅ Підтверджено (активне)" : "✅ Confirmed (active)";
-            return isUk ? "⏳ Очікує підтвердження адміна" : "⏳ Waiting for admin confirmation";
+            if (status == "Booked" || status == "Заброньовано" || status == "Paid")
+                return isUk ? "✅ Оплачено та підтверджено" : "✅ Paid & Confirmed";
+            return isUk ? "⏳ Очікує оплати / підтвердження" : "⏳ Waiting for payment / confirmation";
         }
 
         private static decimal CalculateDraftTotal(DraftOrder draft)
@@ -499,9 +661,8 @@ namespace SkiHotel
         {
             var keyboard = new ReplyKeyboardMarkup(new[]
             {
-                new KeyboardButton[] { GetBtn(lang, "Login"), GetBtn(lang, "Register") },
-                new KeyboardButton[] { GetBtn(lang, "Language"), GetBtn(lang, "About") },
-                new KeyboardButton[] { GetBtn(lang, "Main") }
+                new KeyboardButton[] { KeyboardButton.WithRequestContact(GetBtn(lang, "SharePhone")) },
+                new KeyboardButton[] { GetBtn(lang, "Language"), GetBtn(lang, "About") }
             })
             {
                 ResizeKeyboard = true
@@ -516,7 +677,8 @@ namespace SkiHotel
             {
                 new KeyboardButton[] { GetBtn(lang, "ViewParams"), GetBtn(lang, "UpdateParams") },
                 new KeyboardButton[] { GetBtn(lang, "Order"), GetBtn(lang, "OrderInfo") },
-                new KeyboardButton[] { GetBtn(lang, "Logout"), GetBtn(lang, "Language") }
+                new KeyboardButton[] { GetBtn(lang, "ContactAdmin"), GetBtn(lang, "Language") },
+                new KeyboardButton[] { GetBtn(lang, "Logout") }
             })
             {
                 ResizeKeyboard = true
@@ -539,6 +701,33 @@ namespace SkiHotel
             await bot.SendMessage(chatId, prompt, parseMode: ParseMode.Markdown, replyMarkup: keyboard, cancellationToken: ct);
         }
 
+        private static async Task SendPaymentInvoiceAsync(ITelegramBotClient bot, long chatId, Order order, string lang, CancellationToken ct)
+        {
+            bool isUk = lang != "en";
+            int amountInKopecks = (int)(order.TotalPrice * 100);
+
+            var prices = new List<LabeledPrice>
+            {
+                new LabeledPrice(
+                    isUk ? $"Бронювання SkiHotel #{order.Id} ({order.SkiPassDays} дн.)" : $"SkiHotel Booking #{order.Id} ({order.SkiPassDays} days)",
+                    amountInKopecks
+                )
+            };
+
+            await bot.SendInvoice(
+                chatId: chatId,
+                title: isUk ? $"Замовлення №{order.Id} — SkiHotel" : $"Order #{order.Id} — SkiHotel",
+                description: isUk
+                    ? $"Оплата послуг SkiHotel ({order.SkiPassDays} дн.). Тестова картка Portmone: 4444 3333 2222 1111"
+                    : $"SkiHotel services payment ({order.SkiPassDays} days). Test card: 4444 3333 2222 1111",
+                payload: order.Id.ToString(),
+                providerToken: PaymentProviderToken,
+                currency: "UAH",
+                prices: prices,
+                cancellationToken: ct
+            );
+        }
+
         #endregion
 
         #region Update & Callback Handling
@@ -547,64 +736,171 @@ namespace SkiHotel
         {
             try
             {
+                // 1. ПЕРЕВІРКА ПЕРЕД ОПЛАТОЮ (PreCheckoutQuery)
+                if (update.PreCheckoutQuery != null)
+                {
+                    var preCheckoutQuery = update.PreCheckoutQuery;
+                    await bot.AnswerPreCheckoutQuery(
+                        preCheckoutQueryId: preCheckoutQuery.Id,
+                        cancellationToken: cancellationToken
+                    );
+                    return;
+                }
+
+                // 2. ОБРОБКА УСПІШНОЇ ОПЛАТИ (SuccessfulPayment)
+                if (update.Message != null && update.Message.SuccessfulPayment != null)
+                {
+                    var payment = update.Message.SuccessfulPayment;
+                    long chatId = update.Message.Chat.Id;
+                    var session = Sessions.GetOrAdd(chatId, id => new BotSession { ChatId = id, Language = "uk" });
+                    string lang = session.Language ?? "uk";
+                    bool isUk = lang != "en";
+
+                    if (int.TryParse(payment.InvoicePayload, out int orderId))
+                    {
+                        MarkOrderAsPaid(orderId);
+                        decimal paidAmount = payment.TotalAmount / 100m;
+
+                        await SendAccountMenu(
+                            bot, chatId, lang,
+                            isUk
+                                ? $"✅ *Оплата на суму {paidAmount} {payment.Currency} пройшла успішно!*\n" +
+                                  $"Замовлення *#{orderId}* автоматично підтверджено.\n" +
+                                  $"🧾 ID транзакції: `{payment.ProviderPaymentChargeId}`"
+                                : $"✅ *Payment of {paidAmount} {payment.Currency} succeeded!*\n" +
+                                  $"Order *#{orderId}* is automatically confirmed.\n" +
+                                  $"🧾 Transaction ID: `{payment.ProviderPaymentChargeId}`",
+                            cancellationToken
+                        );
+
+                        foreach (long adminId in AdminChatIds)
+                        {
+                            try
+                            {
+                                await bot.SendMessage(
+                                    adminId,
+                                    $"💳 *Оплачено замовлення #{orderId}!*\nСума: *{paidAmount} UAH*\nТранзакція: `{payment.ProviderPaymentChargeId}`",
+                                    parseMode: ParseMode.Markdown,
+                                    cancellationToken: cancellationToken
+                                );
+                            }
+                            catch { }
+                        }
+                    }
+                    return;
+                }
+
                 if (update.CallbackQuery != null)
                 {
                     await HandleCallbackQueryAsync(bot, update.CallbackQuery, cancellationToken);
                     return;
                 }
 
-                if (update.Message != null && update.Message.Text != null)
+                if (update.Message == null)
+                    return;
+
+                long msgChatId = update.Message.Chat.Id;
+                var currentSession = Sessions.GetOrAdd(msgChatId, id => new BotSession { ChatId = id, Language = "uk" });
+                string currentLang = currentSession.Language ?? "uk";
+                bool currentIsUk = currentLang != "en";
+
+                // 3. ПРИВ'ЯЗКА ЗА НОМЕРОМ ТЕЛЕФОНУ (MessageType.Contact)
+                if (update.Message.Contact != null)
                 {
-                    long chatId = update.Message.Chat.Id;
+                    string normalizedPhone = NormalizePhone(update.Message.Contact.PhoneNumber);
+                    string contactName = $"{update.Message.Contact.FirstName} {update.Message.Contact.LastName}".Trim();
+
+                    var account = GetAccountByPhone(normalizedPhone);
+                    if (account == null)
+                    {
+                        account = CreateBotAccountByPhone(normalizedPhone, contactName, currentLang, msgChatId);
+                    }
+                    else
+                    {
+                        account.LastChatId = msgChatId;
+                        if (string.IsNullOrWhiteSpace(account.FullName) && !string.IsNullOrWhiteSpace(contactName))
+                            account.FullName = contactName;
+                        UpdateBotAccount(account);
+                    }
+
+                    LinkOrdersToChatIdByPhone(normalizedPhone, msgChatId);
+
+                    currentSession.LoggedInAccountId = account.Id;
+                    currentSession.Step = "None";
+
+                    await SendAccountMenu(
+                        bot, msgChatId, currentLang,
+                        currentIsUk
+                            ? $"✅ *Номер `{normalizedPhone}` успішно прив'язано!*\n" +
+                              $"Вітаємо, *{(string.IsNullOrWhiteSpace(account.FullName) ? normalizedPhone : account.FullName)}*!\n" +
+                              $"Усі ваші замовлення за цим номером синхронізовано."
+                            : $"✅ *Phone `{normalizedPhone}` successfully linked!*\n" +
+                              $"Welcome, *{(string.IsNullOrWhiteSpace(account.FullName) ? normalizedPhone : account.FullName)}*!\n" +
+                              $"All your orders for this number are synced.",
+                        cancellationToken
+                    );
+                    return;
+                }
+
+                // 4. ОБРОБКА ТЕКСТОВИХ ПОВІДОМЛЕНЬ
+                if (update.Message.Text != null)
+                {
                     string text = update.Message.Text.Trim();
 
                     if (!HasValidCharacters(text))
                     {
                         await bot.SendMessage(
-                            chatId,
+                            msgChatId,
                             "Повідомлення не може бути порожнім або без символів.",
                             cancellationToken: cancellationToken
                         );
                         return;
                     }
 
-                    var session = Sessions.GetOrAdd(chatId, id => new BotSession { ChatId = id, Language = "uk" });
-                    string lang = session.Language ?? "uk";
-                    bool isUk = lang != "en";
-
-                    if (text == "/start" || text == LocalizationManager.Get(lang, "CmdStart") || MatchesBtn(text, lang, "Main"))
+                    if (!currentSession.LoggedInAccountId.HasValue)
                     {
-                        session.Step = "None";
-                        session.PendingUsername = null;
-
-                        if (session.LoggedInAccountId.HasValue)
+                        var existingAcc = GetAccountByChatId(msgChatId);
+                        if (existingAcc != null)
                         {
-                            var acc = GetAccountById(session.LoggedInAccountId.Value);
+                            currentSession.LoggedInAccountId = existingAcc.Id;
+                            currentSession.Language = existingAcc.Language ?? "uk";
+                            currentLang = currentSession.Language;
+                            currentIsUk = currentLang != "en";
+                        }
+                    }
+
+                    if (text == "/start" || text == LocalizationManager.Get(currentLang, "CmdStart") || MatchesBtn(text, currentLang, "Main"))
+                    {
+                        currentSession.Step = "None";
+
+                        if (currentSession.LoggedInAccountId.HasValue)
+                        {
+                            var acc = GetAccountById(currentSession.LoggedInAccountId.Value);
                             if (acc != null)
                             {
                                 await SendAccountMenu(
-                                    bot, chatId, lang,
-                                    isUk
-                                        ? $"🏠 *Головне меню акаунту ({acc.Username})*\nОберіть потрібну дію:"
-                                        : $"🏠 *Account Main Menu ({acc.Username})*\nSelect an action:",
+                                    bot, msgChatId, currentLang,
+                                    currentIsUk
+                                        ? $"🏠 *Головне меню ({acc.Phone})*\nОберіть потрібну дію:"
+                                        : $"🏠 *Main Menu ({acc.Phone})*\nSelect an action:",
                                     cancellationToken
                                 );
                                 return;
                             }
-                            session.LoggedInAccountId = null;
+                            currentSession.LoggedInAccountId = null;
                         }
 
                         await SendGuestMenu(
-                            bot, chatId, lang,
-                            isUk
-                                ? "🏔️ *Вітаємо у SkiHotel!*\nУвійдіть у свій акаунт або створіть новий, щоб керувати параметрами та бронювати:"
-                                : "🏔️ *Welcome to SkiHotel!*\nLog in to your account or create a new one to manage parameters and book:",
+                            bot, msgChatId, currentLang,
+                            currentIsUk
+                                ? "🏔️ *Вітаємо у SkiHotel!*\n\nНатисніть кнопку *«📱 Поділитися номером телефону»* нижче, щоб увійти та синхронізувати ваші замовлення:"
+                                : "🏔️ *Welcome to SkiHotel!*\n\nPress *«📱 Share Phone Number»* below to sign in and sync your bookings:",
                             cancellationToken
                         );
                         return;
                     }
 
-                    if (MatchesBtn(text, lang, "Language") || LocalizationManager.IsMenuKey(lang, "MenuLanguage", text))
+                    if (MatchesBtn(text, currentLang, "Language") || LocalizationManager.IsMenuKey(currentLang, "MenuLanguage", text))
                     {
                         var inlineKeyboard = new InlineKeyboardMarkup(new[]
                         {
@@ -616,155 +912,116 @@ namespace SkiHotel
                         });
 
                         await bot.SendMessage(
-                            chatId: chatId,
-                            text: LocalizationManager.Get(lang, "ChooseLanguagePrompt"),
+                            chatId: msgChatId,
+                            text: LocalizationManager.Get(currentLang, "ChooseLanguagePrompt"),
                             replyMarkup: inlineKeyboard,
                             cancellationToken: cancellationToken
                         );
                         return;
                     }
 
-                    if (MatchesBtn(text, lang, "About") || LocalizationManager.IsMenuKey(lang, "MenuAbout", text))
+                    if (MatchesBtn(text, currentLang, "About") || LocalizationManager.IsMenuKey(currentLang, "MenuAbout", text))
                     {
                         await bot.SendMessage(
-                            chatId,
-                            LocalizationManager.Get(lang, "AboutText"),
+                            msgChatId,
+                            LocalizationManager.Get(currentLang, "AboutText"),
                             parseMode: ParseMode.Markdown,
                             cancellationToken: cancellationToken
                         );
                         return;
                     }
 
-                    if (text == "/admin" || text == LocalizationManager.Get(lang, "CmdAdmin"))
+                    if (text == "/admin" || text == LocalizationManager.Get(currentLang, "CmdAdmin"))
                     {
-                        if (AdminChatIds.Contains(chatId))
+                        if (AdminChatIds.Contains(msgChatId))
                         {
                             int totalBotUsers = GetBotAccountsCount();
                             await bot.SendMessage(
-                                chatId,
-                                isUk
-                                    ? $"📈 *Статистика SkiHotel:*\n\nЗареєстрованих акаунтів у боті: *{totalBotUsers}*"
-                                    : $"📈 *SkiHotel Statistics:*\n\nRegistered bot accounts: *{totalBotUsers}*",
+                                msgChatId,
+                                currentIsUk
+                                    ? $"📈 *Статистика SkiHotel:*\n\nПрив'язаних акаунтів у боті: *{totalBotUsers}*"
+                                    : $"📈 *SkiHotel Statistics:*\n\nLinked bot accounts: *{totalBotUsers}*",
                                 parseMode: ParseMode.Markdown,
                                 cancellationToken: cancellationToken
                             );
                         }
                         else
                         {
-                            await bot.SendMessage(chatId, LocalizationManager.Get(lang, "AdminAccessDenied"), cancellationToken: cancellationToken);
+                            await bot.SendMessage(msgChatId, LocalizationManager.Get(currentLang, "AdminAccessDenied"), cancellationToken: cancellationToken);
                         }
                         return;
                     }
 
-                    if (session.Step != "None")
+                    if (currentSession.Step != "None")
                     {
-                        await HandleStepInputAsync(bot, session, text, cancellationToken);
+                        await HandleStepInputAsync(bot, currentSession, text, cancellationToken);
                         return;
                     }
 
-                    if (!session.LoggedInAccountId.HasValue)
+                    if (!currentSession.LoggedInAccountId.HasValue)
                     {
-                        if (MatchesBtn(text, lang, "Register"))
-                        {
-                            session.Step = "RegUsername";
-                            session.PendingUsername = null;
-                            await bot.SendMessage(
-                                chatId,
-                                isUk
-                                    ? "🆕 *Створення нового користувача*\n\nВведіть бажаний *логін* (мінімум 3 символи, латиниця/цифри):"
-                                    : "🆕 *Create New User*\n\nEnter desired *username* (at least 3 characters, letters/digits):",
-                                parseMode: ParseMode.Markdown,
-                                cancellationToken: cancellationToken
-                            );
-                            return;
-                        }
-
-                        if (MatchesBtn(text, lang, "Login"))
-                        {
-                            session.Step = "LoginUsername";
-                            session.PendingUsername = null;
-                            await bot.SendMessage(
-                                chatId,
-                                isUk
-                                    ? "🔐 *Вхід в акаунт*\n\nВведіть ваш *логін*:"
-                                    : "🔐 *Account Login*\n\nEnter your *username*:",
-                                parseMode: ParseMode.Markdown,
-                                cancellationToken: cancellationToken
-                            );
-                            return;
-                        }
-
                         await SendGuestMenu(
-                            bot, chatId, lang,
-                            isUk
-                                ? "Будь ласка, натисніть *«Увійти»* або *«Створити користувача»*."
-                                : "Please press *«Login»* or *«Create User»*.",
+                            bot, msgChatId, currentLang,
+                            currentIsUk
+                                ? "Для роботи з ботом натисніть кнопку *«📱 Поділитися номером телефону»*."
+                                : "To use the bot, please press *«📱 Share Phone Number»*.",
                             cancellationToken
                         );
                         return;
                     }
 
-                    BotAccount account = GetAccountById(session.LoggedInAccountId.Value);
+                    BotAccount account = GetAccountById(currentSession.LoggedInAccountId.Value);
                     if (account == null)
                     {
-                        session.LoggedInAccountId = null;
+                        currentSession.LoggedInAccountId = null;
                         await SendGuestMenu(
-                            bot, chatId, lang,
-                            isUk ? "Акаунт не знайдено. Увійдіть знову." : "Account not found. Please log in again.",
+                            bot, msgChatId, currentLang,
+                            currentIsUk ? "Акаунт не знайдено. Підтвердіть номер телефону знову." : "Account not found. Please share your phone number again.",
                             cancellationToken
                         );
                         return;
                     }
 
-                    account.LastChatId = chatId;
-                    UpdateBotAccount(account);
-
-                    if (MatchesBtn(text, lang, "ViewParams"))
+                    if (MatchesBtn(text, currentLang, "ViewParams"))
                     {
                         var recentOrders = GetRecentOrdersForAccount(account);
-                        string ordersBlock;
-                        if (recentOrders.Count == 0)
-                        {
-                            ordersBlock = isUk ? "Бронювань ще немає." : "No bookings yet.";
-                        }
-                        else
-                        {
-                            ordersBlock = string.Join("\n", recentOrders.Select(o =>
-                                $"• #{o.Id} ({o.SkiPassDays} дн., {o.TotalPrice} грн) — {FormatOrderStatus(o.Status, lang)}"
+                        string ordersBlock = recentOrders.Count == 0
+                            ? (currentIsUk ? "Бронювань ще немає." : "No bookings yet.")
+                            : string.Join("\n", recentOrders.Select(o =>
+                                $"• #{o.Id} ({o.SkiPassDays} дн., {o.TotalPrice} грн) — {FormatOrderStatus(o.Status, currentLang)}"
                             ));
-                        }
 
-                        string notSpec = isUk ? "Не вказано" : "Not specified";
-                        string profileText = isUk
-                            ? $"📋 *Ваш профіль (`{account.Username}`):*\n\n" +
+                        string notSpec = currentIsUk ? "Не вказано" : "Not specified";
+                        string profileText = currentIsUk
+                            ? $"📋 *Ваш профіль (`{account.Phone}`):*\n\n" +
                               $"• Ім'я: {(string.IsNullOrWhiteSpace(account.FullName) ? notSpec : account.FullName)}\n" +
-                              $"• Телефон: {(string.IsNullOrWhiteSpace(account.Phone) ? notSpec : account.Phone)}\n" +
+                              $"• Телефон: *{account.Phone}*\n" +
                               $"• Email: {(string.IsNullOrWhiteSpace(account.Email) ? notSpec : account.Email)}\n" +
                               $"• Зріст: *{account.Height}* см\n" +
                               $"• Вага: *{account.Weight}* кг\n" +
                               $"• Розмір взуття: *{account.ShoeSize}*\n" +
-                              $"• Рівень катання: *{FormatSkillDisplay(account.SkillLevel, lang)}*\n\n" +
+                              $"• Рівень катання: *{FormatSkillDisplay(account.SkillLevel, currentLang)}*\n\n" +
                               $"🧾 *Останні бронювання:*\n{ordersBlock}"
-                            : $"📋 *Your Profile (`{account.Username}`):*\n\n" +
+                            : $"📋 *Your Profile (`{account.Phone}`):*\n\n" +
                               $"• Name: {(string.IsNullOrWhiteSpace(account.FullName) ? notSpec : account.FullName)}\n" +
-                              $"• Phone: {(string.IsNullOrWhiteSpace(account.Phone) ? notSpec : account.Phone)}\n" +
+                              $"• Phone: *{account.Phone}*\n" +
                               $"• Email: {(string.IsNullOrWhiteSpace(account.Email) ? notSpec : account.Email)}\n" +
                               $"• Height: *{account.Height}* cm\n" +
                               $"• Weight: *{account.Weight}* kg\n" +
                               $"• Shoe size: *{account.ShoeSize}*\n" +
-                              $"• Skill level: *{FormatSkillDisplay(account.SkillLevel, lang)}*\n\n" +
+                              $"• Skill level: *{FormatSkillDisplay(account.SkillLevel, currentLang)}*\n\n" +
                               $"🧾 *Recent Bookings:*\n{ordersBlock}";
 
-                        await bot.SendMessage(chatId, profileText, parseMode: ParseMode.Markdown, cancellationToken: cancellationToken);
+                        await bot.SendMessage(msgChatId, profileText, parseMode: ParseMode.Markdown, cancellationToken: cancellationToken);
                         return;
                     }
 
-                    if (MatchesBtn(text, lang, "UpdateParams"))
+                    if (MatchesBtn(text, currentLang, "UpdateParams"))
                     {
-                        session.Step = "EditFullName";
+                        currentSession.Step = "EditFullName";
                         await bot.SendMessage(
-                            chatId,
-                            isUk
+                            msgChatId,
+                            currentIsUk
                                 ? "✏️ *Оновлення параметрів*\n\nВведіть ваше *Ім'я та Прізвище*:"
                                 : "✏️ *Update Parameters*\n\nEnter your *Full Name*:",
                             parseMode: ParseMode.Markdown,
@@ -773,45 +1030,57 @@ namespace SkiHotel
                         return;
                     }
 
-                    if (MatchesBtn(text, lang, "OrderInfo"))
+                    if (MatchesBtn(text, currentLang, "ContactAdmin"))
                     {
-                        string infoText = isUk
-                            ? "📄 *Інформація про замовлення та оплату в SkiHotel*\n\n" +
-                              "1️⃣ *Як працює бронювання:* Ви вказуєте кількість днів, чи потрібне спорядження з прокату, а також додаткові опції (готель, сніданок, сауна). Ваші параметри зросту, ваги та розміру взуття підтягуються з профілю.\n" +
-                              "2️⃣ *Тарифи:*\n" +
-                              "   • Скі-пас: *1000 грн / день*\n" +
-                              "   • Прокат повного комплекту: *800 грн* (якщо немає власного спорядження)\n" +
-                              "   • Номер у готелі: *2500 грн / день*\n" +
-                              "   • Сніданок: *300 грн / день*\n" +
-                              "   • Сауна: *500 грн*\n" +
-                              "3️⃣ *Оплата та підтвердження:* Після створення заявки ви отримаєте реквізити та суму. Ви можете внести передплату (від 30%) або повну суму. Замовлення переходить у статус *підтвердженого* після перевірки адміністратором у системі SkiHotel, після чого вам прийде сповіщення в цей чат."
-                            : "📄 *Booking & Payment Information at SkiHotel*\n\n" +
-                              "1️⃣ *How booking works:* You choose the number of days, whether you need rental equipment, and optional extras (hotel room, breakfast, sauna). Your height, weight, and shoe size are taken from your profile.\n" +
-                              "2️⃣ *Rates:*\n" +
-                              "   • Ski pass: *1000 UAH / day*\n" +
-                              "   • Full rental set: *800 UAH* (if not using own equipment)\n" +
-                              "   • Hotel room: *2500 UAH / day*\n" +
-                              "   • Breakfast: *300 UAH / day*\n" +
-                              "   • Sauna: *500 UAH*\n" +
-                              "3️⃣ *Payment & confirmation:* After submitting, you receive payment details and total amount. You can pay a deposit (from 30%) or full amount. Once confirmed by the administrator in SkiHotel, your booking becomes active and you get a notification here.";
-
-                        await bot.SendMessage(chatId, infoText, parseMode: ParseMode.Markdown, cancellationToken: cancellationToken);
+                        currentSession.Step = "ChatWithAdmin";
+                        await bot.SendMessage(
+                            msgChatId,
+                            currentIsUk
+                                ? "💬 *Чат з адміністратором SkiHotel*\n\nНапишіть ваше запитання одним повідомленням — адміністратор побачить його у програмі та відповість вам сюди:"
+                                : "💬 *Chat with SkiHotel Administrator*\n\nWrite your question in a single message — our administrator will see it in the app and reply here:",
+                            parseMode: ParseMode.Markdown,
+                            cancellationToken: cancellationToken
+                        );
                         return;
                     }
 
-                    if (MatchesBtn(text, lang, "Order"))
+                    if (MatchesBtn(text, currentLang, "OrderInfo"))
                     {
-                        if (LastOrderTimeByChat.TryGetValue(chatId, out DateTime lastOrderAt))
+                        string infoText = currentIsUk
+                            ? "📄 *Інформація про замовлення та оплату в SkiHotel*\n\n" +
+                              "1️⃣ *Тарифи:*\n" +
+                              "   • Скі-пас: *1000 грн / день*\n" +
+                              "   • Прокат повного комплекту: *800 грн*\n" +
+                              "   • Номер у готелі: *2500 грн / день*\n" +
+                              "   • Сніданок: *300 грн / день*\n" +
+                              "   • Сауна: *500 грн*\n" +
+                              "2️⃣ *Онлайн-оплата:* Після оформлення замовлення бот одразу виставить рахунок для швидкої оплати карткою прямо у Telegram (Portmone)."
+                            : "📄 *Booking & Payment Information at SkiHotel*\n\n" +
+                              "1️⃣ *Rates:*\n" +
+                              "   • Ski pass: *1000 UAH / day*\n" +
+                              "   • Full rental set: *800 UAH*\n" +
+                              "   • Hotel room: *2500 UAH / day*\n" +
+                              "   • Breakfast: *300 UAH / day*\n" +
+                              "   • Sauna: *500 UAH*\n" +
+                              "2️⃣ *Online Payment:* Right after creating an order, the bot sends an instant Telegram payment invoice.";
+
+                        await bot.SendMessage(msgChatId, infoText, parseMode: ParseMode.Markdown, cancellationToken: cancellationToken);
+                        return;
+                    }
+
+                    if (MatchesBtn(text, currentLang, "Order"))
+                    {
+                        if (LastOrderTimeByChat.TryGetValue(msgChatId, out DateTime lastOrderAt))
                         {
                             double elapsedSeconds = (DateTime.Now - lastOrderAt).TotalSeconds;
                             if (elapsedSeconds < OrderCooldownSeconds)
                             {
                                 int waitLeft = (int)Math.Ceiling(OrderCooldownSeconds - elapsedSeconds);
                                 await bot.SendMessage(
-                                    chatId,
-                                    isUk
-                                        ? $"⏳ Зачекайте ще *{waitLeft} сек.* перед створенням наступного замовлення (захист від повторних заявок)."
-                                        : $"⏳ Please wait *{waitLeft} sec.* before placing another order (anti-spam protection).",
+                                    msgChatId,
+                                    currentIsUk
+                                        ? $"⏳ Зачекайте ще *{waitLeft} сек.* перед створенням наступного замовлення."
+                                        : $"⏳ Please wait *{waitLeft} sec.* before placing another order.",
                                     parseMode: ParseMode.Markdown,
                                     cancellationToken: cancellationToken
                                 );
@@ -822,21 +1091,21 @@ namespace SkiHotel
                         if (account.Height <= 0 || account.Weight <= 0 || account.ShoeSize <= 0)
                         {
                             await bot.SendMessage(
-                                chatId,
-                                isUk
-                                    ? "⚠️ *Ваші параметри ще не заповнені (дорівнюють 0)!*\n\nСпочатку натисніть *«Змінити параметри»* та вкажіть коректні зріст, вагу і розмір взуття."
-                                    : "⚠️ *Your parameters are not set yet (equal to 0)!*\n\nPlease press *«Update Parameters»* first and set your height, weight, and shoe size.",
+                                msgChatId,
+                                currentIsUk
+                                    ? "⚠️ *Ваші параметри ще не заповнені!*\n\nСпочатку натисніть *«✏️ Змінити параметри»* та вкажіть зріст, вагу і розмір взуття."
+                                    : "⚠️ *Your parameters are not set yet!*\n\nPlease press *«✏️ Update Parameters»* first and set your height, weight, and shoe size.",
                                 parseMode: ParseMode.Markdown,
                                 cancellationToken: cancellationToken
                             );
                             return;
                         }
 
-                        session.Draft = new DraftOrder();
-                        session.Step = "OrderDays";
+                        currentSession.Draft = new DraftOrder();
+                        currentSession.Step = "OrderDays";
                         await bot.SendMessage(
-                            chatId,
-                            isUk
+                            msgChatId,
+                            currentIsUk
                                 ? "📅 *Нове замовлення (крок 1/5)*\n\nВведіть кількість днів (від *1* до *14*):"
                                 : "📅 *New Order (step 1/5)*\n\nEnter number of days (from *1* to *14*):",
                             parseMode: ParseMode.Markdown,
@@ -845,22 +1114,28 @@ namespace SkiHotel
                         return;
                     }
 
-                    if (MatchesBtn(text, lang, "Logout"))
+                    if (MatchesBtn(text, currentLang, "Logout"))
                     {
-                        session.Step = "ConfirmLogout";
+                        currentSession.Step = "ConfirmLogout";
                         await SendYesNoKeyboard(
-                            bot, chatId, lang,
-                            isUk
-                                ? "🚪 *Ви дійсно хочете вийти з акаунту?*"
-                                : "🚪 *Are you sure you want to log out of your account?*",
+                            bot, msgChatId, currentLang,
+                            currentIsUk
+                                ? "🚪 *Ви дійсно хочете відв'язати номер телефону від цього чату?*"
+                                : "🚪 *Are you sure you want to unlink your phone number from this chat?*",
                             cancellationToken
                         );
                         return;
                     }
 
+                    string clientDisplay = string.IsNullOrWhiteSpace(account.FullName) ? account.Phone : $"{account.FullName} ({account.Phone})";
+                    SaveChatMessage(msgChatId, "Client", text);
+                    OnClientMessageReceived?.Invoke(msgChatId, clientDisplay, text);
+
                     await SendAccountMenu(
-                        bot, chatId, lang,
-                        isUk ? "Оберіть дію з меню нижче:" : "Select an action from the menu below:",
+                        bot, msgChatId, currentLang,
+                        currentIsUk
+                            ? "📩 Ваше повідомлення передано адміністратору SkiHotel. Очікуйте відповідь у цьому чаті!"
+                            : "📩 Your message has been forwarded to the SkiHotel administrator. Expect a reply here!",
                         cancellationToken
                     );
                 }
@@ -879,132 +1154,22 @@ namespace SkiHotel
 
             switch (session.Step)
             {
-                case "RegUsername":
+                case "ChatWithAdmin":
                     {
-                        string username = text.Trim();
-                        if (username.Length < 3 || username.Length > 40 || username.Any(char.IsWhiteSpace))
-                        {
-                            await bot.SendMessage(
-                                chatId,
-                                isUk
-                                    ? "❌ Логін має містити від 3 до 40 символів без пробілів. Спробуйте ще раз:"
-                                    : "❌ Username must be 3 to 40 characters without spaces. Try again:",
-                                cancellationToken: ct
-                            );
-                            return;
-                        }
-
-                        if (GetAccountByUsername(username) != null)
-                        {
-                            await bot.SendMessage(
-                                chatId,
-                                isUk
-                                    ? "❌ Такий логін уже зайнятий. Введіть інший логін:"
-                                    : "❌ This username is already taken. Enter another username:",
-                                cancellationToken: ct
-                            );
-                            return;
-                        }
-
-                        session.PendingUsername = username;
-                        session.Step = "RegPassword";
-                        await bot.SendMessage(
-                            chatId,
-                            isUk
-                                ? "🔑 Введіть простий *пароль* для вашого акаунту (мінімум 3 символи):"
-                                : "🔑 Enter a *password* for your account (at least 3 characters):",
-                            parseMode: ParseMode.Markdown,
-                            cancellationToken: ct
-                        );
-                        break;
-                    }
-
-                case "RegPassword":
-                    {
-                        if (text.Length < 3)
-                        {
-                            await bot.SendMessage(
-                                chatId,
-                                isUk
-                                    ? "❌ Пароль має містити мінімум 3 символи. Введіть пароль ще раз:"
-                                    : "❌ Password must be at least 3 characters. Enter password again:",
-                                cancellationToken: ct
-                            );
-                            return;
-                        }
-
-                        string hash = SecurityHelper.HashPassword(text);
-                        var created = CreateBotAccount(session.PendingUsername, hash, lang, chatId);
-
                         session.Step = "None";
-                        session.PendingUsername = null;
+                        var acc = session.LoggedInAccountId.HasValue ? GetAccountById(session.LoggedInAccountId.Value) : null;
+                        string clientDisplay = acc != null
+                            ? (string.IsNullOrWhiteSpace(acc.FullName) ? acc.Phone : $"{acc.FullName} ({acc.Phone})")
+                            : $"Chat {chatId}";
 
-                        await SendGuestMenu(
-                            bot, chatId, lang,
-                            isUk
-                                ? $"✅ *Акаунт `{created.Username}` успішно створено!*\nПочаткові параметри (зріст, вага, розмір взуття) встановлено в *0*.\n\nТепер увійдіть в акаунт через кнопку *«Увійти»*."
-                                : $"✅ *Account `{created.Username}` successfully created!*\nInitial parameters (height, weight, shoe size) are set to *0*.\n\nNow please log in using *«Login»*.",
-                            ct
-                        );
-                        break;
-                    }
-
-                case "LoginUsername":
-                    {
-                        var acc = GetAccountByUsername(text.Trim());
-                        if (acc == null)
-                        {
-                            session.Step = "None";
-                            await SendGuestMenu(
-                                bot, chatId, lang,
-                                isUk
-                                    ? "❌ Користувача з таким логіном не знайдено. Перевірте логін або натисніть *«Створити користувача»*."
-                                    : "❌ User with this username was not found. Check username or press *«Create User»*.",
-                                ct
-                            );
-                            return;
-                        }
-
-                        session.PendingUsername = acc.Username;
-                        session.Step = "LoginPassword";
-                        await bot.SendMessage(
-                            chatId,
-                            isUk ? "🔑 Введіть *пароль*:" : "🔑 Enter *password*:",
-                            parseMode: ParseMode.Markdown,
-                            cancellationToken: ct
-                        );
-                        break;
-                    }
-
-                case "LoginPassword":
-                    {
-                        var acc = GetAccountByUsername(session.PendingUsername ?? "");
-                        session.PendingUsername = null;
-
-                        if (acc == null || acc.PasswordHash != SecurityHelper.HashPassword(text))
-                        {
-                            session.Step = "None";
-                            await SendGuestMenu(
-                                bot, chatId, lang,
-                                isUk
-                                    ? "❌ Невірний логін або пароль. Спробуйте увійти знову."
-                                    : "❌ Invalid username or password. Please try logging in again.",
-                                ct
-                            );
-                            return;
-                        }
-
-                        acc.LastChatId = chatId;
-                        UpdateBotAccount(acc);
-
-                        session.LoggedInAccountId = acc.Id;
-                        session.Step = "None";
+                        SaveChatMessage(chatId, "Client", text);
+                        OnClientMessageReceived?.Invoke(chatId, clientDisplay, text);
 
                         await SendAccountMenu(
                             bot, chatId, lang,
                             isUk
-                                ? $"🎉 *Вітаємо у вашому акаунті, `{acc.Username}`!*\nОберіть потрібну дію з меню:"
-                                : $"🎉 *Welcome to your account, `{acc.Username}`!*\nChoose an action from the menu:",
+                                ? "✅ Повідомлення надіслано адміністратору! Ви отримаєте відповідь прямо сюди."
+                                : "✅ Message sent to the administrator! You will receive a reply right here.",
                             ct
                         );
                         break;
@@ -1014,13 +1179,22 @@ namespace SkiHotel
                     {
                         if (MatchesBtn(text, lang, "Yes"))
                         {
+                            if (session.LoggedInAccountId.HasValue)
+                            {
+                                var acc = GetAccountById(session.LoggedInAccountId.Value);
+                                if (acc != null)
+                                {
+                                    acc.LastChatId = null;
+                                    UpdateBotAccount(acc);
+                                }
+                            }
                             session.LoggedInAccountId = null;
                             session.Step = "None";
                             await SendGuestMenu(
                                 bot, chatId, lang,
                                 isUk
-                                    ? "👋 Ви вийшли з акаунту. До зустрічі!"
-                                    : "👋 You have logged out of your account. See you soon!",
+                                    ? "👋 Номер телефону відв'язано. Щоб увійти знову, поділіться контактом."
+                                    : "👋 Phone number unlinked. Share your contact again to sign in.",
                                 ct
                             );
                         }
@@ -1029,7 +1203,7 @@ namespace SkiHotel
                             session.Step = "None";
                             await SendAccountMenu(
                                 bot, chatId, lang,
-                                isUk ? "Вихід скасовано. Ви залишаєтесь в акаунті." : "Logout cancelled. You remain logged in.",
+                                isUk ? "Скасовано. Ви залишаєтесь у профілі." : "Cancelled. You remain signed in.",
                                 ct
                             );
                         }
@@ -1047,19 +1221,6 @@ namespace SkiHotel
                 case "EditFullName":
                     {
                         session.Draft.PendingFullName = text.Trim();
-                        session.Step = "EditPhone";
-                        await bot.SendMessage(
-                            chatId,
-                            isUk ? "📞 Введіть ваш *Номер телефону*:" : "📞 Enter your *Phone Number*:",
-                            parseMode: ParseMode.Markdown,
-                            cancellationToken: ct
-                        );
-                        break;
-                    }
-
-                case "EditPhone":
-                    {
-                        session.Draft.PendingPhone = text.Trim();
                         session.Step = "EditEmail";
                         await bot.SendMessage(
                             chatId,
@@ -1143,13 +1304,13 @@ namespace SkiHotel
 
                         var skillKeyboard = new ReplyKeyboardMarkup(new[]
                         {
-                        new KeyboardButton[]
-                        {
-                            isUk ? "Початківець" : "Beginner",
-                            isUk ? "Середній" : "Intermediate",
-                            isUk ? "Професіонал" : "Professional"
-                        }
-                    })
+                            new KeyboardButton[]
+                            {
+                                isUk ? "Початківець" : "Beginner",
+                                isUk ? "Середній" : "Intermediate",
+                                isUk ? "Професіонал" : "Professional"
+                            }
+                        })
                         {
                             ResizeKeyboard = true,
                             OneTimeKeyboard = true
@@ -1177,7 +1338,6 @@ namespace SkiHotel
                         if (acc != null)
                         {
                             acc.FullName = session.Draft.PendingFullName ?? acc.FullName;
-                            acc.Phone = session.Draft.PendingPhone ?? acc.Phone;
                             acc.Email = session.Draft.PendingEmail ?? acc.Email;
                             acc.Height = session.Draft.PendingHeight;
                             acc.Weight = session.Draft.PendingWeight;
@@ -1216,8 +1376,8 @@ namespace SkiHotel
 
                         var eqKeyboard = new ReplyKeyboardMarkup(new[]
                         {
-                        new KeyboardButton[] { GetBtn(lang, "RentEquip"), GetBtn(lang, "OwnEquip") }
-                    })
+                            new KeyboardButton[] { GetBtn(lang, "RentEquip"), GetBtn(lang, "OwnEquip") }
+                        })
                         {
                             ResizeKeyboard = true,
                             OneTimeKeyboard = true
@@ -1332,7 +1492,7 @@ namespace SkiHotel
                               $"• Сніданок: *{(session.Draft.Breakfast ? yesStr : noStr)}*\n" +
                               $"• Сауна: *{(session.Draft.Sauna ? yesStr : noStr)}*\n" +
                               $"• До сплати: *{session.Draft.TotalPrice} грн*\n\n" +
-                              $"*Ви дійсно хочете замовити цей ордер?*"
+                              $"*Підтвердити створення замовлення та перейти до оплати?*"
                             : $"🧾 *Order Confirmation*\n\n" +
                               $"• Days: *{session.Draft.Days}*\n" +
                               $"• Equipment: *{eqStr}*\n" +
@@ -1340,7 +1500,7 @@ namespace SkiHotel
                               $"• Breakfast: *{(session.Draft.Breakfast ? yesStr : noStr)}*\n" +
                               $"• Sauna: *{(session.Draft.Sauna ? yesStr : noStr)}*\n" +
                               $"• Total: *{session.Draft.TotalPrice} UAH*\n\n" +
-                              $"*Do you really want to place this order?*";
+                              $"*Confirm order creation and proceed to payment?*";
 
                         await SendYesNoKeyboard(bot, chatId, lang, summary, ct);
                         break;
@@ -1386,9 +1546,9 @@ namespace SkiHotel
                         acc.LastChatId = chatId;
                         UpdateBotAccount(acc);
 
-                        string clientName = string.IsNullOrWhiteSpace(acc.FullName) ? acc.Username : acc.FullName.Trim();
-                        string phone = string.IsNullOrWhiteSpace(acc.Phone) ? "+380000000000" : acc.Phone.Trim();
-                        string email = string.IsNullOrWhiteSpace(acc.Email) ? $"{acc.Username.ToLower()}@skihotel.local" : acc.Email.Trim();
+                        string clientName = string.IsNullOrWhiteSpace(acc.FullName) ? acc.Phone : acc.FullName.Trim();
+                        string phone = acc.Phone.Trim();
+                        string email = string.IsNullOrWhiteSpace(acc.Email) ? $"{phone.Replace("+", "")}@skihotel.local" : acc.Email.Trim();
                         string skill = NormalizeSkillFromInput(acc.SkillLevel);
 
                         Order order = new Order
@@ -1429,29 +1589,15 @@ namespace SkiHotel
 
                         await SendNewOrderNotificationAsync(order);
 
-                        decimal depositAmount = Math.Round(order.TotalPrice * 0.30m, 2);
+                        await SendAccountMenu(
+                            bot, chatId, lang,
+                            isUk
+                                ? $"✅ *Замовлення #{order.Id} створено!*\nНатисніть кнопку *«Заплатити {order.TotalPrice} UAH»* у картці рахунку нижче для тестової оплати:"
+                                : $"✅ *Order #{order.Id} created!*\nPress *«Pay {order.TotalPrice} UAH»* in the invoice card below for test payment:",
+                            ct
+                        );
 
-                        string paymentMessage = isUk
-                            ? $"✅ *Заявку #{order.Id} успішно надіслано!*\n\n" +
-                              $"💳 *Реквізити для оплати / передплати:*\n" +
-                              $"• IBAN: `UA213052990000026007015598412`\n" +
-                              $"• Отримувач: *ТОВ «СКІ ГОТЕЛЬ КАРПАТИ»*\n" +
-                              $"• ЄДРПОУ: `44918273`\n" +
-                              $"• Призначення платежу: *Бронювання #{order.Id} ({order.ClientName})*\n\n" +
-                              $"💰 *Сума до сплати:* *{order.TotalPrice} грн* (або передплата від *{depositAmount} грн*)\n\n" +
-                              $"⏳ *Очікуйте підтвердження:* після здійснення оплати адміністратор перевірить замовлення в системі SkiHotel та підтвердить його. Ви отримаєте сповіщення тут одразу після підтвердження.\n\n" +
-                              $"🔒 Кнопка замовлення тимчасово заблокована на *{OrderCooldownSeconds} сек.* від повторних натискань."
-                            : $"✅ *Booking request #{order.Id} submitted!*\n\n" +
-                              $"💳 *Payment / Deposit details:*\n" +
-                              $"• IBAN: `UA213052990000026007015598412`\n" +
-                              $"• Recipient: *SKI HOTEL CARPATHIANS LLC*\n" +
-                              $"• Tax ID: `44918273`\n" +
-                              $"• Reference: *Booking #{order.Id} ({order.ClientName})*\n\n" +
-                              $"💰 *Amount due:* *{order.TotalPrice} UAH* (or deposit from *{depositAmount} UAH*)\n\n" +
-                              $"⏳ *Waiting for confirmation:* once paid, the administrator will review and confirm your booking in SkiHotel, and you will receive a notification here.\n\n" +
-                              $"🔒 The order button is temporarily locked for *{OrderCooldownSeconds} sec.* against duplicate submissions.";
-
-                        await SendAccountMenu(bot, chatId, lang, paymentMessage, ct);
+                        await SendPaymentInvoiceAsync(bot, chatId, order, lang, ct);
                         break;
                     }
             }
@@ -1515,7 +1661,7 @@ namespace SkiHotel
                 {
                     await SendGuestMenu(
                         bot, chatId, selectedLang,
-                        selectedLang == "en" ? "Select an action from the menu:" : "Оберіть дію з меню:",
+                        selectedLang == "en" ? "Share your phone number to continue:" : "Поділіться номером телефону для продовження:",
                         cancellationToken
                     );
                 }
@@ -1528,11 +1674,7 @@ namespace SkiHotel
             HandleErrorSource source,
             CancellationToken cancellationToken)
         {
-            Console.WriteLine("========== TELEGRAM BOT ERROR ==========");
-            Console.WriteLine($"Source: {source}");
-            Console.WriteLine($"Error: {exception}");
-            Console.WriteLine("========================================");
-            Console.WriteLine(exception.ToString());
+            Console.WriteLine($"TELEGRAM BOT ERROR ({source}): {exception.Message}");
             return Task.CompletedTask;
         }
     }

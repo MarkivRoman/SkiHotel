@@ -131,6 +131,19 @@ namespace SkiHotel
                     END";
                 ExecuteNonQuery(conn, createEquipmentTable);
 
+                string createBotChatMessagesTable = @"
+                    IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'BotChatMessages')
+                    BEGIN
+                        CREATE TABLE BotChatMessages (
+                            Id INT IDENTITY(1,1) PRIMARY KEY,
+                            ChatId BIGINT NOT NULL,
+                            Sender NVARCHAR(50) NOT NULL,
+                            MessageText NVARCHAR(MAX) NOT NULL,
+                            SentAt DATETIME NOT NULL DEFAULT GETDATE()
+                        )
+                    END";
+                ExecuteNonQuery(conn, createBotChatMessagesTable);
+
                 // 3. Seed WinForms admin/staff users
                 SeedUsers(conn);
 

@@ -25,6 +25,7 @@ namespace SkiHotel
         private Button btnClients;
         private Button btnEquipment;
         private Button btnStatistics;
+        private Button btnBotChat;
 
         private Label lblAvatar;
         private Label lblUserStatus;
@@ -205,24 +206,27 @@ namespace SkiHotel
             menuContentArea.Controls.Add(lblSubtitle);
 
             int startX = 40;
-            int startY = 210;
-            int btnHeight = 65;
-            int spacing = 18;
+            int startY = 205;
+            int btnHeight = 58;
+            int spacing = 14;
 
-            btnNewOrder = CreateMenuButton("NEW ORDER", new Point(startX, startY));
-            btnClients = CreateMenuButton("CLIENTS", new Point(startX, startY + (btnHeight + spacing) * 1));
-            btnEquipment = CreateMenuButton("EQUIPMENT", new Point(startX, startY + (btnHeight + spacing) * 2));
-            btnStatistics = CreateMenuButton("STATISTICS", new Point(startX, startY + (btnHeight + spacing) * 3));
+            btnNewOrder = CreateMenuButton("NEW ORDER", new Point(startX, startY), btnHeight);
+            btnClients = CreateMenuButton("CLIENTS", new Point(startX, startY + (btnHeight + spacing) * 1), btnHeight);
+            btnEquipment = CreateMenuButton("EQUIPMENT", new Point(startX, startY + (btnHeight + spacing) * 2), btnHeight);
+            btnStatistics = CreateMenuButton("STATISTICS", new Point(startX, startY + (btnHeight + spacing) * 3), btnHeight);
+            btnBotChat = CreateMenuButton("TELEGRAM CLIENT CHAT", new Point(startX, startY + (btnHeight + spacing) * 4), btnHeight);
 
             menuContentArea.Controls.Add(btnNewOrder);
             menuContentArea.Controls.Add(btnClients);
             menuContentArea.Controls.Add(btnEquipment);
             menuContentArea.Controls.Add(btnStatistics);
+            menuContentArea.Controls.Add(btnBotChat);
 
             btnNewOrder.Click += (s, e) => OpenFormInWorkspace(new OrderForm());
             btnClients.Click += (s, e) => OpenFormInWorkspace(new ClientsForm());
             btnEquipment.Click += (s, e) => OpenFormInWorkspace(new EquipmentForm());
             btnStatistics.Click += (s, e) => OpenFormInWorkspace(new ReviewsForm());
+            btnBotChat.Click += (s, e) => OpenFormInWorkspace(new BotChatForm());
 
             lblSecurityFooter = new Label()
             {
@@ -256,6 +260,7 @@ namespace SkiHotel
             btnClients.Text = isUk ? "КЛІЄНТИ" : "CLIENTS";
             btnEquipment.Text = isUk ? "СПОРЯДЖЕННЯ" : "EQUIPMENT";
             btnStatistics.Text = isUk ? "СТАТИСТИКА ТА ВІДГУКИ" : "STATISTICS";
+            btnBotChat.Text = isUk ? "ЧАТ З КЛІЄНТАМИ (TELEGRAM)" : "TELEGRAM CLIENT CHAT";
 
             lblSecurityFooter.Text = isUk
                 ? "Захищено шифруванням бази даних SHA-256 та протоколом LocalDB — Термінал v2.4"
@@ -331,12 +336,12 @@ namespace SkiHotel
             return btn;
         }
 
-        private Button CreateMenuButton(string text, Point location)
+        private Button CreateMenuButton(string text, Point location, int height = 65)
         {
             Button button = new Button()
             {
                 Text = text,
-                Size = new Size(650, 65),
+                Size = new Size(650, height),
                 Location = location,
                 Font = new Font("Segoe UI", 12, FontStyle.Bold),
                 BackColor = Color.White,
@@ -356,6 +361,7 @@ namespace SkiHotel
             btnClients.Enabled = access;
             btnEquipment.Enabled = access;
             btnStatistics.Enabled = access;
+            btnBotChat.Enabled = access;
         }
 
         private void MainForm_Load(object sender, EventArgs e)

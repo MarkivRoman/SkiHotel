@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
   <PropertyGroup>
@@ -99,6 +99,9 @@
   <ItemGroup>
     <Compile Include="Bots\TelegramBot.cs" />
     <Compile Include="Database.cs" />
+    <Compile Include="Forms\BotChatForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Forms\ClientsForm.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -137,6 +140,9 @@
     <Compile Include="Services\EquipmentService.cs" />
     <Compile Include="Services\OrderService.cs" />
     <Compile Include="Services\ReviewService.cs" />
+    <EmbeddedResource Include="Forms\BotChatForm.resx">
+      <DependentUpon>BotChatForm.cs</DependentUpon>
+    </EmbeddedResource>
     <EmbeddedResource Include="Forms\ClientsForm.resx">
       <DependentUpon>ClientsForm.cs</DependentUpon>
     </EmbeddedResource>
