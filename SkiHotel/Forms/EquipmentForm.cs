@@ -4,41 +4,162 @@ using System.Data.SqlClient;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
+using SkiHotel.UI;
 
 namespace SkiHotel
 {
     public partial class EquipmentForm : Form
     {
-        private TabControl tabControlMain;
-        private Dictionary<string, TextBox> quantityInputs = new Dictionary<string, TextBox>();
+        private class InventoryItem
+        {
+            public string Category { get; set; }
+            public string SubCategory { get; set; }
+            public string ItemName { get; set; }
+            public int OriginalQuantity { get; set; }
+            public int CurrentQuantity { get; set; }
+
+            public string Key => $"{Category}|{SubCategory}|{ItemName}";
+        }
+
+        private List<InventoryItem> allItems = new List<InventoryItem>();
+        private string selectedCategory = "";
+        private string selectedSubCategory = "ALL";
+
+        private RoundedPanel topToolbar;
+        private FlowLayoutPanel categoryPillsPanel;
+        private FlowLayoutPanel subCategoryPillsPanel;
+        private ModernInputBox txtSearch;
+        private FlowLayoutPanel itemsListPanel;
+
+        private RoundedPanel bottomBar;
+        private Label lblChangesStatus;
+        private ModernButton btnSave;
 
         public EquipmentForm()
         {
             InitializeComponent();
-            LoadAndBuildUI();
+            Theme.EnableDoubleBuffer(this);
+            SetupUI();
+            LoadInventoryFromDb();
             LocalizationManager.LanguageChanged += OnLanguageChanged;
             this.FormClosed += (s, e) => LocalizationManager.LanguageChanged -= OnLanguageChanged;
+            ApplyLanguage();
+        }
+
+        private void SetupUI()
+        {
+            BackColor = Theme.BgCanvas;
+            Font = Theme.FontBody(10f);
+
+            topToolbar = new RoundedPanel
+            {
+                Dock = DockStyle.Top,
+                Size = new Size(900, 114),
+                FillColor = Theme.BgCard,
+                BorderColor = Theme.Border,
+                BorderRadius = 0,
+                Padding = new Padding(26, 14, 26, 10)
+            };
+
+            categoryPillsPanel = new FlowLayoutPanel
+            {
+                Location = new Point(26, 14),
+                Size = new Size(topToolbar.Width - 340, 42),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                BackColor = Theme.BgCard,
+                WrapContents = false,
+                AutoScroll = true
+            };
+
+            txtSearch = new ModernInputBox
+            {
+                Location = new Point(topToolbar.Width - 296, 14),
+                Size = new Size(270, 38),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                Placeholder = "Search item..."
+            };
+            txtSearch.InputTextChanged += (s, e) => RenderItems();
+
+            subCategoryPillsPanel = new FlowLayoutPanel
+            {
+                Location = new Point(26, 64),
+                Size = new Size(topToolbar.Width - 52, 38),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                BackColor = Theme.BgCard,
+                WrapContents = false,
+                AutoScroll = true
+            };
+
+            topToolbar.Controls.Add(categoryPillsPanel);
+            topToolbar.Controls.Add(txtSearch);
+            topToolbar.Controls.Add(subCategoryPillsPanel);
+
+            itemsListPanel = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                AutoScroll = true,
+                FlowDirection = FlowDirection.TopDown,
+                WrapContents = false,
+                BackColor = Theme.BgCanvas,
+                Padding = new Padding(26, 18, 26, 18)
+            };
+            Theme.EnableDoubleBuffer(itemsListPanel);
+            itemsListPanel.Resize += (s, e) => ResizeItemRows();
+
+            bottomBar = new RoundedPanel
+            {
+                Dock = DockStyle.Bottom,
+                Size = new Size(900, 68),
+                FillColor = Theme.BgCard,
+                BorderColor = Theme.Border,
+                BorderRadius = 0
+            };
+
+            lblChangesStatus = new Label
+            {
+                Location = new Point(26, 22),
+                AutoSize = true,
+                Font = Theme.FontBody(9.5f),
+                ForeColor = Theme.TextSecondary,
+                Text = "All changes saved"
+            };
+
+            btnSave = new ModernButton
+            {
+                Text = "Save Changes to Database",
+                Location = new Point(bottomBar.Width - 266, 14),
+                Size = new Size(240, 40),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                Variant = ButtonVariant.Success
+            };
+            btnSave.Click += BtnSave_Click;
+
+            bottomBar.Controls.Add(lblChangesStatus);
+            bottomBar.Controls.Add(btnSave);
+
+            Controls.Add(itemsListPanel);
+            Controls.Add(topToolbar);
+            Controls.Add(bottomBar);
+            itemsListPanel.BringToFront();
         }
 
         private void OnLanguageChanged()
         {
-            LoadAndBuildUI();
+            ApplyLanguage();
         }
 
-        private void LoadAndBuildUI()
+        private void ApplyLanguage()
         {
             bool isUk = LocalizationManager.AppLanguage == "uk";
+            txtSearch.Placeholder = isUk ? "Пошук спорядження..." : "Search equipment...";
+            BuildSubCategoryPills();
+            UpdateSaveButtonStatus();
+            RenderItems();
+        }
 
-            foreach (Control c in this.Controls.Cast<Control>().ToList())
-            {
-                if (c is TabControl || (c is Panel && c.Dock == DockStyle.Bottom))
-                    this.Controls.Remove(c);
-            }
-            quantityInputs.Clear();
-
-            tabControlMain = new TabControl { Dock = DockStyle.Fill, Font = new Font("Segoe UI", 10, FontStyle.Regular) };
-
-            var inventory = new Dictionary<string, Dictionary<string, Dictionary<string, int>>>();
+        private void LoadInventoryFromDb()
+        {
+            allItems.Clear();
 
             using (var conn = Database.GetConnection())
             {
@@ -49,100 +170,329 @@ namespace SkiHotel
                 {
                     while (reader.Read())
                     {
-                        string cat = reader["Category"].ToString();
-                        string sub = reader["SubCategory"].ToString();
-                        string name = reader["ItemName"].ToString();
                         int qty = Convert.ToInt32(reader["Quantity"]);
-
-                        if (!inventory.ContainsKey(cat)) inventory[cat] = new Dictionary<string, Dictionary<string, int>>();
-                        if (!inventory[cat].ContainsKey(sub)) inventory[cat][sub] = new Dictionary<string, int>();
-                        inventory[cat][sub][name] = qty;
+                        allItems.Add(new InventoryItem
+                        {
+                            Category = reader["Category"].ToString(),
+                            SubCategory = reader["SubCategory"].ToString(),
+                            ItemName = reader["ItemName"].ToString(),
+                            OriginalQuantity = qty,
+                            CurrentQuantity = qty
+                        });
                     }
                 }
             }
 
-            foreach (var catPair in inventory)
+            var categories = allItems.Select(x => x.Category).Distinct().ToList();
+            if (categories.Count > 0 && !categories.Contains(selectedCategory))
             {
-                string categoryName = catPair.Key;
-                TabPage catTab = new TabPage(categoryName);
-
-                TabControl subTabControl = new TabControl { Dock = DockStyle.Fill };
-                foreach (var subPair in catPair.Value)
-                {
-                    TabPage subPage = new TabPage(subPair.Key);
-                    subPage.Controls.Add(CreateItemsTable(categoryName, subPair.Key, subPair.Value));
-                    subTabControl.TabPages.Add(subPage);
-                }
-                catTab.Controls.Add(subTabControl);
-                tabControlMain.TabPages.Add(catTab);
+                selectedCategory = categories[0];
             }
+            selectedSubCategory = "ALL";
 
-            this.Controls.Add(tabControlMain);
-
-            Panel panelBottom = new Panel { Height = 55, Dock = DockStyle.Bottom, BackColor = Color.FromArgb(240, 240, 240) };
-            Button btnSave = new Button
-            {
-                Text = isUk ? "Зберегти зміни в базу даних" : "Save Changes to Database",
-                Width = 240,
-                Height = 35,
-                Location = new Point(15, 10),
-                BackColor = Color.FromArgb(46, 204, 113),
-                ForeColor = Color.White,
-                Font = new Font("Segoe UI", 10, FontStyle.Bold),
-                FlatStyle = FlatStyle.Flat,
-                Cursor = Cursors.Hand
-            };
-            btnSave.FlatAppearance.BorderSize = 0;
-            btnSave.Click += BtnSave_Click;
-            panelBottom.Controls.Add(btnSave);
-            this.Controls.Add(panelBottom);
+            BuildCategoryPills(categories);
+            BuildSubCategoryPills();
+            UpdateSaveButtonStatus();
+            RenderItems();
         }
 
-        private Control CreateItemsTable(string category, string subCategory, Dictionary<string, int> items)
+        private void BuildCategoryPills(List<string> categories)
+        {
+            categoryPillsPanel.Controls.Clear();
+            foreach (string cat in categories)
+            {
+                string captured = cat;
+                int w = Math.Max(110, TextRenderer.MeasureText(cat, Theme.FontBodyBold(9.5f)).Width + 28);
+                ModernButton btn = new ModernButton
+                {
+                    Text = cat,
+                    Size = new Size(w, 36),
+                    Margin = new Padding(0, 0, 8, 0),
+                    Variant = cat == selectedCategory ? ButtonVariant.Primary : ButtonVariant.Secondary,
+                    BorderRadius = 9
+                };
+                btn.Click += (s, e) =>
+                {
+                    selectedCategory = captured;
+                    selectedSubCategory = "ALL";
+                    BuildCategoryPills(categories);
+                    BuildSubCategoryPills();
+                    RenderItems();
+                };
+                categoryPillsPanel.Controls.Add(btn);
+            }
+        }
+
+        private void BuildSubCategoryPills()
         {
             bool isUk = LocalizationManager.AppLanguage == "uk";
+            subCategoryPillsPanel.Controls.Clear();
 
-            Panel panel = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Color.White };
-            TableLayoutPanel table = new TableLayoutPanel
+            var subs = allItems
+                .Where(x => x.Category == selectedCategory)
+                .Select(x => x.SubCategory)
+                .Distinct()
+                .ToList();
+
+            AddSubPill("ALL", isUk ? "Усі підкатегорії" : "All Subcategories");
+            foreach (string sub in subs)
             {
-                AutoSize = true,
-                ColumnCount = 3,
-                Dock = DockStyle.Top,
-                Padding = new Padding(15)
+                AddSubPill(sub, sub);
+            }
+        }
+
+        private void AddSubPill(string key, string label)
+        {
+            int w = Math.Max(88, TextRenderer.MeasureText(label, Theme.FontSmallBold(9f)).Width + 24);
+            ModernButton btn = new ModernButton
+            {
+                Text = label,
+                Size = new Size(w, 30),
+                Font = Theme.FontSmallBold(9f),
+                Margin = new Padding(0, 2, 8, 0),
+                Variant = selectedSubCategory == key ? ButtonVariant.Primary : ButtonVariant.Ghost,
+                BorderRadius = 15
             };
-            table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 65F));
-            table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20F));
-            table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 15F));
-
-            table.Controls.Add(new Label { Text = isUk ? "Назва позиції" : "Item Name", Font = new Font("Segoe UI", 9, FontStyle.Bold), AutoSize = true }, 0, 0);
-            table.Controls.Add(new Label { Text = isUk ? "Кількість" : "Quantity", Font = new Font("Segoe UI", 9, FontStyle.Bold), AutoSize = true }, 1, 0);
-            table.Controls.Add(new Label { Text = isUk ? "Швидка дія" : "Quick Action", Font = new Font("Segoe UI", 9, FontStyle.Bold), AutoSize = true }, 2, 0);
-
-            int row = 1;
-            foreach (var item in items)
+            btn.Click += (s, e) =>
             {
-                string uniqueKey = $"{category}|{subCategory}|{item.Key}";
+                selectedSubCategory = key;
+                BuildSubCategoryPills();
+                RenderItems();
+            };
+            subCategoryPillsPanel.Controls.Add(btn);
+        }
 
-                Label lblName = new Label { Text = item.Key, AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 10) };
-                TextBox txtQty = new TextBox { Text = item.Value.ToString(), Width = 70, TextAlign = HorizontalAlignment.Center, Font = new Font("Segoe UI", 10) };
+        private void RenderItems()
+        {
+            bool isUk = LocalizationManager.AppLanguage == "uk";
+            string q = (txtSearch.Text ?? "").Trim().ToLower();
 
-                quantityInputs[uniqueKey] = txtQty;
-
-                Button btnPlus = new Button { Text = "+1", Width = 45, Height = 26, Tag = txtQty, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand };
-                btnPlus.Click += (s, e) =>
-                {
-                    var tb = (TextBox)((Button)s).Tag;
-                    if (int.TryParse(tb.Text, out int v)) tb.Text = (v + 1).ToString();
-                };
-
-                table.Controls.Add(lblName, 0, row);
-                table.Controls.Add(txtQty, 1, row);
-                table.Controls.Add(btnPlus, 2, row);
-                row++;
+            var query = allItems.Where(x => x.Category == selectedCategory);
+            if (selectedSubCategory != "ALL")
+            {
+                query = query.Where(x => x.SubCategory == selectedSubCategory);
+            }
+            if (!string.IsNullOrEmpty(q))
+            {
+                query = allItems.Where(x =>
+                    x.ItemName.ToLower().Contains(q) ||
+                    x.Category.ToLower().Contains(q) ||
+                    x.SubCategory.ToLower().Contains(q));
             }
 
-            panel.Controls.Add(table);
-            return panel;
+            var filtered = query.ToList();
+
+            itemsListPanel.SuspendLayout();
+            itemsListPanel.Controls.Clear();
+
+            if (filtered.Count == 0)
+            {
+                Label lblEmpty = new Label
+                {
+                    Text = isUk ? "Позицій не знайдено." : "No equipment items found.",
+                    Font = Theme.FontBody(11f),
+                    ForeColor = Theme.TextMuted,
+                    AutoSize = true,
+                    Padding = new Padding(6, 16, 6, 6)
+                };
+                itemsListPanel.Controls.Add(lblEmpty);
+                itemsListPanel.ResumeLayout();
+                return;
+            }
+
+            foreach (var item in filtered)
+            {
+                itemsListPanel.Controls.Add(CreateItemRow(item, isUk));
+            }
+            ResizeItemRows();
+            itemsListPanel.ResumeLayout();
+        }
+
+        private void ResizeItemRows()
+        {
+            int w = Math.Max(720, itemsListPanel.ClientSize.Width - 54);
+            foreach (Control c in itemsListPanel.Controls)
+            {
+                if (c is RoundedPanel) c.Width = w;
+            }
+        }
+
+        private RoundedPanel CreateItemRow(InventoryItem item, bool isUk)
+        {
+            int rowW = Math.Max(720, itemsListPanel.ClientSize.Width - 54);
+            bool modified = item.CurrentQuantity != item.OriginalQuantity;
+
+            RoundedPanel row = new RoundedPanel
+            {
+                Size = new Size(rowW, 62),
+                FillColor = Theme.BgCard,
+                BorderColor = modified ? Theme.Primary : Theme.Border,
+                BorderThickness = modified ? 1.5f : 1f,
+                BorderRadius = 10,
+                Margin = new Padding(0, 0, 0, 8)
+            };
+
+            Label lblName = new Label
+            {
+                Text = item.ItemName,
+                Font = Theme.FontBodyBold(10.5f),
+                ForeColor = Theme.TextPrimary,
+                Location = new Point(18, 11),
+                Size = new Size(rowW - 440, 22),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                AutoEllipsis = true
+            };
+
+            Label lblSub = new Label
+            {
+                Text = $"{item.Category} | {item.SubCategory}",
+                Font = Theme.FontSmall(8.5f),
+                ForeColor = Theme.TextMuted,
+                Location = new Point(18, 34),
+                Size = new Size(rowW - 440, 18),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                AutoEllipsis = true
+            };
+
+            PillBadge stockBadge = new PillBadge
+            {
+                Location = new Point(rowW - 395, 19),
+                Size = new Size(124, 24),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
+            };
+            UpdateStockBadge(stockBadge, item.CurrentQuantity, isUk);
+
+            ModernButton btnMinus = new ModernButton
+            {
+                Text = "−",
+                Location = new Point(rowW - 248, 14),
+                Size = new Size(36, 34),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                Variant = ButtonVariant.Secondary,
+                Font = Theme.FontH2(12f)
+            };
+
+            TextBox txtQty = new TextBox
+            {
+                Text = item.CurrentQuantity.ToString(),
+                Location = new Point(rowW - 204, 18),
+                Size = new Size(68, 28),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                TextAlign = HorizontalAlignment.Center,
+                Font = Theme.FontBodyBold(11f),
+                BorderStyle = BorderStyle.FixedSingle,
+                ForeColor = Theme.TextPrimary
+            };
+
+            ModernButton btnPlus = new ModernButton
+            {
+                Text = "+",
+                Location = new Point(rowW - 128, 14),
+                Size = new Size(36, 34),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                Variant = ButtonVariant.Secondary,
+                Font = Theme.FontH2(12f)
+            };
+
+            Label lblModifiedMark = new Label
+            {
+                Text = modified ? (isUk ? "змінено" : "edited") : "",
+                Font = Theme.FontSmallBold(8f),
+                ForeColor = Theme.Primary,
+                Location = new Point(rowW - 84, 22),
+                Size = new Size(68, 18),
+                TextAlign = ContentAlignment.MiddleRight,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
+            };
+
+            Action<int> applyNewQty = (newVal) =>
+            {
+                item.CurrentQuantity = Math.Max(0, newVal);
+                if (txtQty.Text != item.CurrentQuantity.ToString())
+                    txtQty.Text = item.CurrentQuantity.ToString();
+                UpdateStockBadge(stockBadge, item.CurrentQuantity, isUk);
+                bool isMod = item.CurrentQuantity != item.OriginalQuantity;
+                row.BorderColor = isMod ? Theme.Primary : Theme.Border;
+                row.BorderThickness = isMod ? 1.5f : 1f;
+                row.Invalidate();
+                lblModifiedMark.Text = isMod ? (isUk ? "змінено" : "edited") : "";
+                UpdateSaveButtonStatus();
+            };
+
+            btnMinus.Click += (s, e) => applyNewQty(item.CurrentQuantity - 1);
+            btnPlus.Click += (s, e) => applyNewQty(item.CurrentQuantity + 1);
+            txtQty.TextChanged += (s, e) =>
+            {
+                if (int.TryParse(txtQty.Text.Trim(), out int val))
+                {
+                    if (val < 0) val = 0;
+                    item.CurrentQuantity = val;
+                    UpdateStockBadge(stockBadge, val, isUk);
+                    bool isMod = item.CurrentQuantity != item.OriginalQuantity;
+                    row.BorderColor = isMod ? Theme.Primary : Theme.Border;
+                    row.BorderThickness = isMod ? 1.5f : 1f;
+                    row.Invalidate();
+                    lblModifiedMark.Text = isMod ? (isUk ? "змінено" : "edited") : "";
+                    UpdateSaveButtonStatus();
+                }
+            };
+
+            row.Controls.Add(lblName);
+            row.Controls.Add(lblSub);
+            row.Controls.Add(stockBadge);
+            row.Controls.Add(btnMinus);
+            row.Controls.Add(txtQty);
+            row.Controls.Add(btnPlus);
+            row.Controls.Add(lblModifiedMark);
+
+            return row;
+        }
+
+        private void UpdateStockBadge(PillBadge badge, int qty, bool isUk)
+        {
+            if (qty <= 0)
+            {
+                badge.PillBackColor = Theme.DangerSoft;
+                badge.PillForeColor = Theme.Danger;
+                badge.Text = isUk ? "Відсутнє (0)" : "Out of Stock (0)";
+            }
+            else if (qty <= 3)
+            {
+                badge.PillBackColor = Theme.WarningSoft;
+                badge.PillForeColor = Theme.Warning;
+                badge.Text = isUk ? $"Обмежено ({qty})" : $"Low Stock ({qty})";
+            }
+            else
+            {
+                badge.PillBackColor = Theme.SuccessSoft;
+                badge.PillForeColor = Theme.Success;
+                badge.Text = isUk ? $"У наявності ({qty})" : $"In Stock ({qty})";
+            }
+        }
+
+        private void UpdateSaveButtonStatus()
+        {
+            bool isUk = LocalizationManager.AppLanguage == "uk";
+            int changedCount = allItems.Count(x => x.CurrentQuantity != x.OriginalQuantity);
+
+            if (changedCount > 0)
+            {
+                lblChangesStatus.Text = isUk
+                    ? $"Незбережених змін: {changedCount}"
+                    : $"Unsaved changes: {changedCount} item(s)";
+                lblChangesStatus.ForeColor = Theme.Primary;
+                btnSave.Text = isUk
+                    ? $"Зберегти зміни ({changedCount})"
+                    : $"Save Changes ({changedCount})";
+            }
+            else
+            {
+                lblChangesStatus.Text = isUk
+                    ? $"Усього позицій на складі: {allItems.Count}"
+                    : $"Total inventory items: {allItems.Count}";
+                lblChangesStatus.ForeColor = Theme.TextSecondary;
+                btnSave.Text = isUk ? "Зберегти в базу даних" : "Save to Database";
+            }
         }
 
         private void BtnSave_Click(object sender, EventArgs e)
@@ -152,43 +502,36 @@ namespace SkiHotel
             using (var conn = Database.GetConnection())
             {
                 conn.Open();
-                foreach (var kvp in quantityInputs)
+                foreach (var item in allItems)
                 {
-                    string[] parts = kvp.Key.Split('|');
-                    if (parts.Length == 3 && int.TryParse(kvp.Value.Text.Trim(), out int newQty))
+                    if (item.CurrentQuantity == item.OriginalQuantity) continue;
+
+                    string updateQuery = @"
+                        UPDATE EquipmentInventory 
+                        SET Quantity = @Qty 
+                        WHERE Category = @Cat AND SubCategory = @Sub AND ItemName = @Name";
+
+                    using (var cmd = new SqlCommand(updateQuery, conn))
                     {
-                        string cat = parts[0];
-                        string sub = parts[1];
-                        string name = parts[2];
-
-                        string updateQuery = @"
-                            UPDATE EquipmentInventory 
-                            SET Quantity = @Qty 
-                            WHERE Category = @Cat AND SubCategory = @Sub AND ItemName = @Name";
-
-                        using (var cmd = new SqlCommand(updateQuery, conn))
-                        {
-                            cmd.Parameters.AddWithValue("@Qty", newQty);
-                            cmd.Parameters.AddWithValue("@Cat", cat);
-                            cmd.Parameters.AddWithValue("@Sub", sub);
-                            cmd.Parameters.AddWithValue("@Name", name);
-                            cmd.ExecuteNonQuery();
-                        }
+                        cmd.Parameters.AddWithValue("@Qty", item.CurrentQuantity);
+                        cmd.Parameters.AddWithValue("@Cat", item.Category);
+                        cmd.Parameters.AddWithValue("@Sub", item.SubCategory);
+                        cmd.Parameters.AddWithValue("@Name", item.ItemName);
+                        cmd.ExecuteNonQuery();
                     }
                 }
             }
 
             MessageBox.Show(
-                isUk ? "Інвентар успішно оновлено та збережено в базу даних!" : "Inventory successfully updated and saved to SQL Database!",
-                isUk ? "Успішно" : "Success",
+                isUk ? "Дані інвентарю оновлено та збережено в базі даних." : "Inventory records have been updated and saved to the database.",
+                isUk ? "Збереження завершено" : "Saved",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Information
             );
-            LoadAndBuildUI();
+
+            LoadInventoryFromDb();
         }
 
-        private void EquipmentForm_Load(object sender, EventArgs e)
-        {
-        }
+        private void EquipmentForm_Load(object sender, EventArgs e) { }
     }
 }

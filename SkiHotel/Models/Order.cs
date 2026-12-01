@@ -43,5 +43,13 @@ namespace SkiHotel.Models
         public string Status { get; set; } = "Booked";
 
         public long? BotChatId { get; set; }
+
+        public DateTime? CheckInDate { get; set; }
+        public DateTime? CheckOutDate { get; set; }
+        public string GuaranteedCheckInTime { get; set; } = "14:00";
+        public decimal PrepaymentAmount { get; set; }
+        public bool IsAdvanceBooking { get; set; }
+        public DateTime? ActualCheckInAt { get; set; }
+        public DateTime? ActualCheckOutAt { get; set; }
     }
 }

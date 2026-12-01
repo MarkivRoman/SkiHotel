@@ -7,6 +7,191 @@ namespace SkiHotel.Services
 {
     public static class OrderService
     {
+        public const int MaxCapacity = 20;
+        public const int GuaranteedCheckInHour = 14;
+        public const int CheckOutHour = 12;
+
+        public static bool IsActiveBooking(Order o)
+        {
+            if (o == null) return false;
+            if (o.ActualCheckOutAt.HasValue || o.Status == "CheckedOut") return false;
+            return o.Status == "Booked" || o.Status == "Заброньовано" || string.IsNullOrEmpty(o.Status);
+        }
+
+        public static DateTime GetEffectiveCheckInDate(Order o)
+        {І
+            if (o == null) return DateTime.Today;
+            return (o.CheckInDate ?? o.CreatedAt).Date;
+        }
+
+        public static DateTime GetEffectiveCheckOutDate(Order o)
+        {
+            if (o == null) return DateTime.Today.AddDays(1);
+            if (o.CheckOutDate.HasValue) return o.CheckOutDate.Value;
+            return GetEffectiveCheckInDate(o).AddDays(Math.Max(1, o.SkiPassDays)).AddHours(CheckOutHour);
+        }
+
+        public static int GetOccupiedSpotsForDate(DateTime date, int? excludeOrderId = null)
+        {
+            DateTime target = date.Date;
+            var orders = GetAllOrders();
+            int count = 0;
+
+            foreach (var o in orders)
+            {
+                if (excludeOrderId.HasValue && o.Id == excludeOrderId.Value) continue;
+                if (!IsActiveBooking(o)) continue;
+
+                DateTime start = GetEffectiveCheckInDate(o);
+                int days = Math.Max(1, o.SkiPassDays);
+                DateTime endExclusive = start.AddDays(days);
+
+                if (target >= start && target < endExclusive)
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
+        public static int GetMaxOccupiedSpotsForRange(DateTime checkInDate, int days, int? excludeOrderId = null)
+        {
+            DateTime start = checkInDate.Date;
+            int totalDays = Math.Max(1, days);
+            var orders = GetAllOrders();
+            int maxOccupied = 0;
+
+            for (int i = 0; i < totalDays; i++)
+            {
+                DateTime day = start.AddDays(i);
+                int dayCount = 0;
+
+                foreach (var o in orders)
+                {
+                    if (excludeOrderId.HasValue && o.Id == excludeOrderId.Value) continue;
+                    if (!IsActiveBooking(o)) continue;
+
+                    DateTime oStart = GetEffectiveCheckInDate(o);
+                    int oDays = Math.Max(1, o.SkiPassDays);
+                    DateTime oEndExclusive = oStart.AddDays(oDays);
+
+                    if (day >= oStart && day < oEndExclusive)
+                    {
+                        dayCount++;
+                    }
+                }
+
+                if (dayCount > maxOccupied)
+                {
+                    maxOccupied = dayCount;
+                }
+            }
+
+            return maxOccupied;
+        }
+
+        public static int GetFreeSpotsForRange(DateTime checkInDate, int days, int? excludeOrderId = null)
+        {
+            return Math.Max(0, MaxCapacity - GetMaxOccupiedSpotsForRange(checkInDate, days, excludeOrderId));
+        }
+
+        public static DateTime? FindNearestAvailableDate(DateTime startFromDate, int days)
+        {
+            DateTime maxDate = DateTime.Today.AddYears(1);
+            DateTime cursor = startFromDate.Date < DateTime.Today ? DateTime.Today : startFromDate.Date;
+            int totalDays = Math.Max(1, days);
+            var orders = GetAllOrders();
+
+            while (cursor <= maxDate)
+            {
+                int maxOccupied = 0;
+                for (int i = 0; i < totalDays; i++)
+                {
+                    DateTime day = cursor.AddDays(i);
+                    int dayCount = 0;
+
+                    foreach (var o in orders)
+                    {
+                        if (!IsActiveBooking(o)) continue;
+                        DateTime oStart = GetEffectiveCheckInDate(o);
+                        int oDays = Math.Max(1, o.SkiPassDays);
+                        if (day >= oStart && day < oStart.AddDays(oDays))
+                        {
+                            dayCount++;
+                        }
+                    }
+
+                    if (dayCount > maxOccupied) maxOccupied = dayCount;
+                }
+
+                if (maxOccupied < MaxCapacity)
+                {
+                    return cursor;
+                }
+
+                cursor = cursor.AddDays(1);
+            }
+
+            return null;
+        }
+
+        private static Order MapOrder(SqlDataReader reader)
+        {
+            int botChatIdOrdinal = reader.GetOrdinal("BotChatId");
+            int checkInOrdinal = reader.GetOrdinal("CheckInDate");
+            int checkOutOrdinal = reader.GetOrdinal("CheckOutDate");
+            int checkInTimeOrdinal = reader.GetOrdinal("GuaranteedCheckInTime");
+            int prepaymentOrdinal = reader.GetOrdinal("PrepaymentAmount");
+            int isAdvanceOrdinal = reader.GetOrdinal("IsAdvanceBooking");
+            int actualInOrdinal = reader.GetOrdinal("ActualCheckInAt");
+            int actualOutOrdinal = reader.GetOrdinal("ActualCheckOutAt");
+
+            DateTime createdAt = Convert.ToDateTime(reader["CreatedAt"]);
+            DateTime? checkInDate = reader.IsDBNull(checkInOrdinal)
+                ? (DateTime?)null
+                : Convert.ToDateTime(reader["CheckInDate"]);
+            DateTime? checkOutDate = reader.IsDBNull(checkOutOrdinal)
+                ? (DateTime?)null
+                : Convert.ToDateTime(reader["CheckOutDate"]);
+            string checkInTime = reader.IsDBNull(checkInTimeOrdinal) || string.IsNullOrWhiteSpace(reader["GuaranteedCheckInTime"]?.ToString())
+                ? $"{GuaranteedCheckInHour:00}:00"
+                : reader["GuaranteedCheckInTime"].ToString();
+            DateTime? actualIn = reader.IsDBNull(actualInOrdinal) ? (DateTime?)null : Convert.ToDateTime(reader["ActualCheckInAt"]);
+            DateTime? actualOut = reader.IsDBNull(actualOutOrdinal) ? (DateTime?)null : Convert.ToDateTime(reader["ActualCheckOutAt"]);
+
+            return new Order
+            {
+                Id = Convert.ToInt32(reader["Id"]),
+                CreatedAt = createdAt,
+                ClientName = reader["ClientName"]?.ToString() ?? "",
+                Phone = reader["Phone"]?.ToString() ?? "",
+                Email = reader["Email"]?.ToString() ?? "",
+                HasEquipment = reader["HasEquipment"]?.ToString() ?? "No",
+                Weight = reader["Weight"]?.ToString() ?? "",
+                Height = reader["Height"]?.ToString() ?? "",
+                ShoeSize = reader["ShoeSize"]?.ToString() ?? "",
+                SkillLevel = reader["SkillLevel"]?.ToString() ?? "",
+                Skis = reader["Skis"]?.ToString() ?? "",
+                Boots = reader["Boots"]?.ToString() ?? "",
+                Poles = reader["Poles"]?.ToString() ?? "",
+                SkiPassDays = reader["SkiPassDays"] != DBNull.Value ? Convert.ToInt32(reader["SkiPassDays"]) : 1,
+                HotelRoom = reader["HotelRoom"]?.ToString() ?? "No",
+                Breakfast = reader["Breakfast"] != DBNull.Value && Convert.ToBoolean(reader["Breakfast"]),
+                Sauna = reader["Sauna"] != DBNull.Value && Convert.ToBoolean(reader["Sauna"]),
+                TotalPrice = reader["TotalPrice"] != DBNull.Value ? Convert.ToDecimal(reader["TotalPrice"]) : 0m,
+                Status = reader["Status"]?.ToString() ?? "Booked",
+                BotChatId = reader.IsDBNull(botChatIdOrdinal) ? (long?)null : Convert.ToInt64(reader["BotChatId"]),
+                CheckInDate = checkInDate,
+                CheckOutDate = checkOutDate,
+                GuaranteedCheckInTime = checkInTime,
+                PrepaymentAmount = reader.IsDBNull(prepaymentOrdinal) ? 0m : Convert.ToDecimal(reader["PrepaymentAmount"]),
+                IsAdvanceBooking = !reader.IsDBNull(isAdvanceOrdinal) && Convert.ToBoolean(reader["IsAdvanceBooking"]),
+                ActualCheckInAt = actualIn,
+                ActualCheckOutAt = actualOut
+            };
+        }
+
         public static List<Order> GetAllOrders()
         {
             List<Order> orders = new List<Order>();
@@ -18,34 +203,9 @@ namespace SkiHotel.Services
                 using (var cmd = new SqlCommand(query, conn))
                 using (var reader = cmd.ExecuteReader())
                 {
-                    int botChatIdOrdinal = reader.GetOrdinal("BotChatId");
-
                     while (reader.Read())
                     {
-                        Order order = new Order
-                        {
-                            Id = Convert.ToInt32(reader["Id"]),
-                            CreatedAt = Convert.ToDateTime(reader["CreatedAt"]),
-                            ClientName = reader["ClientName"]?.ToString() ?? "",
-                            Phone = reader["Phone"]?.ToString() ?? "",
-                            Email = reader["Email"]?.ToString() ?? "",
-                            HasEquipment = reader["HasEquipment"]?.ToString() ?? "No",
-                            Weight = reader["Weight"]?.ToString() ?? "",
-                            Height = reader["Height"]?.ToString() ?? "",
-                            ShoeSize = reader["ShoeSize"]?.ToString() ?? "",
-                            SkillLevel = reader["SkillLevel"]?.ToString() ?? "",
-                            Skis = reader["Skis"]?.ToString() ?? "",
-                            Boots = reader["Boots"]?.ToString() ?? "",
-                            Poles = reader["Poles"]?.ToString() ?? "",
-                            SkiPassDays = reader["SkiPassDays"] != DBNull.Value ? Convert.ToInt32(reader["SkiPassDays"]) : 1,
-                            HotelRoom = reader["HotelRoom"]?.ToString() ?? "No",
-                            Breakfast = reader["Breakfast"] != DBNull.Value && Convert.ToBoolean(reader["Breakfast"]),
-                            Sauna = reader["Sauna"] != DBNull.Value && Convert.ToBoolean(reader["Sauna"]),
-                            TotalPrice = reader["TotalPrice"] != DBNull.Value ? Convert.ToDecimal(reader["TotalPrice"]) : 0m,
-                            Status = reader["Status"]?.ToString() ?? "Booked",
-                            BotChatId = reader.IsDBNull(botChatIdOrdinal) ? (long?)null : Convert.ToInt64(reader["BotChatId"])
-                        };
-                        orders.Add(order);
+                        orders.Add(MapOrder(reader));
                     }
                 }
             }
@@ -65,32 +225,7 @@ namespace SkiHotel.Services
                     using (var reader = cmd.ExecuteReader())
                     {
                         if (!reader.Read()) return null;
-
-                        int botChatIdOrdinal = reader.GetOrdinal("BotChatId");
-
-                        return new Order
-                        {
-                            Id = Convert.ToInt32(reader["Id"]),
-                            CreatedAt = Convert.ToDateTime(reader["CreatedAt"]),
-                            ClientName = reader["ClientName"]?.ToString() ?? "",
-                            Phone = reader["Phone"]?.ToString() ?? "",
-                            Email = reader["Email"]?.ToString() ?? "",
-                            HasEquipment = reader["HasEquipment"]?.ToString() ?? "No",
-                            Weight = reader["Weight"]?.ToString() ?? "",
-                            Height = reader["Height"]?.ToString() ?? "",
-                            ShoeSize = reader["ShoeSize"]?.ToString() ?? "",
-                            SkillLevel = reader["SkillLevel"]?.ToString() ?? "",
-                            Skis = reader["Skis"]?.ToString() ?? "",
-                            Boots = reader["Boots"]?.ToString() ?? "",
-                            Poles = reader["Poles"]?.ToString() ?? "",
-                            SkiPassDays = reader["SkiPassDays"] != DBNull.Value ? Convert.ToInt32(reader["SkiPassDays"]) : 1,
-                            HotelRoom = reader["HotelRoom"]?.ToString() ?? "No",
-                            Breakfast = reader["Breakfast"] != DBNull.Value && Convert.ToBoolean(reader["Breakfast"]),
-                            Sauna = reader["Sauna"] != DBNull.Value && Convert.ToBoolean(reader["Sauna"]),
-                            TotalPrice = reader["TotalPrice"] != DBNull.Value ? Convert.ToDecimal(reader["TotalPrice"]) : 0m,
-                            Status = reader["Status"]?.ToString() ?? "Booked",
-                            BotChatId = reader.IsDBNull(botChatIdOrdinal) ? (long?)null : Convert.ToInt64(reader["BotChatId"])
-                        };
+                        return MapOrder(reader);
                     }
                 }
             }
@@ -99,6 +234,12 @@ namespace SkiHotel.Services
         public static void SaveOrder(Order order)
         {
             order.CreatedAt = DateTime.Now;
+            DateTime checkInDay = (order.CheckInDate ?? DateTime.Today).Date;
+            int days = Math.Max(1, order.SkiPassDays);
+            order.CheckInDate = checkInDay.AddHours(GuaranteedCheckInHour);
+            order.CheckOutDate = checkInDay.AddDays(days).AddHours(CheckOutHour);
+            order.GuaranteedCheckInTime = $"{GuaranteedCheckInHour:00}:00";
+
             if (string.IsNullOrWhiteSpace(order.Status))
             {
                 order.Status = "Booked";
@@ -109,9 +250,9 @@ namespace SkiHotel.Services
                 conn.Open();
                 string query = @"
                     INSERT INTO Orders 
-                    (CreatedAt, ClientName, Phone, Email, HasEquipment, Weight, Height, ShoeSize, SkillLevel, Skis, Boots, Poles, SkiPassDays, HotelRoom, Breakfast, Sauna, TotalPrice, Status, BotChatId) 
+                    (CreatedAt, ClientName, Phone, Email, HasEquipment, Weight, Height, ShoeSize, SkillLevel, Skis, Boots, Poles, SkiPassDays, HotelRoom, Breakfast, Sauna, TotalPrice, Status, BotChatId, CheckInDate, CheckOutDate, GuaranteedCheckInTime, PrepaymentAmount, IsAdvanceBooking) 
                     VALUES 
-                    (@CreatedAt, @ClientName, @Phone, @Email, @HasEquipment, @Weight, @Height, @ShoeSize, @SkillLevel, @Skis, @Boots, @Poles, @SkiPassDays, @HotelRoom, @Breakfast, @Sauna, @TotalPrice, @Status, @BotChatId);
+                    (@CreatedAt, @ClientName, @Phone, @Email, @HasEquipment, @Weight, @Height, @ShoeSize, @SkillLevel, @Skis, @Boots, @Poles, @SkiPassDays, @HotelRoom, @Breakfast, @Sauna, @TotalPrice, @Status, @BotChatId, @CheckInDate, @CheckOutDate, @GuaranteedCheckInTime, @PrepaymentAmount, @IsAdvanceBooking);
                     SELECT SCOPE_IDENTITY();";
 
                 using (var cmd = new SqlCommand(query, conn))
@@ -135,6 +276,11 @@ namespace SkiHotel.Services
                     cmd.Parameters.AddWithValue("@TotalPrice", order.TotalPrice);
                     cmd.Parameters.AddWithValue("@Status", order.Status);
                     cmd.Parameters.AddWithValue("@BotChatId", (object)order.BotChatId ?? DBNull.Value);
+                    cmd.Parameters.AddWithValue("@CheckInDate", (object)order.CheckInDate ?? DBNull.Value);
+                    cmd.Parameters.AddWithValue("@CheckOutDate", (object)order.CheckOutDate ?? DBNull.Value);
+                    cmd.Parameters.AddWithValue("@GuaranteedCheckInTime", order.GuaranteedCheckInTime);
+                    cmd.Parameters.AddWithValue("@PrepaymentAmount", order.PrepaymentAmount);
+                    cmd.Parameters.AddWithValue("@IsAdvanceBooking", order.IsAdvanceBooking);
 
                     object newId = cmd.ExecuteScalar();
                     if (newId != null)
@@ -165,6 +311,56 @@ namespace SkiHotel.Services
             {
                 existing.Status = newStatus;
                 _ = TelegramBotHandler.SendOrderConfirmedNotificationAsync(existing);
+            }
+        }
+
+        public static void SetActualCheckIn(int orderId, DateTime actualCheckInAt)
+        {
+            using (var conn = Database.GetConnection())
+            {
+                conn.Open();
+                string query = "UPDATE Orders SET ActualCheckInAt = @ActualCheckInAt WHERE Id = @Id";
+                using (var cmd = new SqlCommand(query, conn))
+                {
+                    cmd.Parameters.AddWithValue("@ActualCheckInAt", actualCheckInAt);
+                    cmd.Parameters.AddWithValue("@Id", orderId);
+                    cmd.ExecuteNonQuery();
+                }
+            }
+        }
+
+        public static void SetActualCheckOut(int orderId, DateTime actualCheckOutAt)
+        {
+            using (var conn = Database.GetConnection())
+            {
+                conn.Open();
+                string query = "UPDATE Orders SET ActualCheckOutAt = @ActualCheckOutAt, Status = 'CheckedOut' WHERE Id = @Id";
+                using (var cmd = new SqlCommand(query, conn))
+                {
+                    cmd.Parameters.AddWithValue("@ActualCheckOutAt", actualCheckOutAt);
+                    cmd.Parameters.AddWithValue("@Id", orderId);
+                    cmd.ExecuteNonQuery();
+                }
+            }
+        }
+
+        public static void UpdateActualStayTimes(int orderId, DateTime? actualCheckInAt, DateTime? actualCheckOutAt)
+        {
+            using (var conn = Database.GetConnection())
+            {
+                conn.Open();
+                string query = actualCheckOutAt.HasValue
+                    ? "UPDATE Orders SET ActualCheckInAt = @InAt, ActualCheckOutAt = @OutAt, Status = 'CheckedOut' WHERE Id = @Id"
+                    : "UPDATE Orders SET ActualCheckInAt = @InAt, ActualCheckOutAt = NULL, Status = CASE WHEN Status = 'CheckedOut' THEN 'Booked' ELSE Status END WHERE Id = @Id";
+
+                using (var cmd = new SqlCommand(query, conn))
+                {
+                    cmd.Parameters.AddWithValue("@InAt", (object)actualCheckInAt ?? DBNull.Value);
+                    if (actualCheckOutAt.HasValue)
+                        cmd.Parameters.AddWithValue("@OutAt", actualCheckOutAt.Value);
+                    cmd.Parameters.AddWithValue("@Id", orderId);
+                    cmd.ExecuteNonQuery();
+                }
             }
         }
 

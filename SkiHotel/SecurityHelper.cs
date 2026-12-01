@@ -5,7 +5,6 @@ namespace SkiHotel
 {
     public static class SecurityHelper
     {
-        // Метод для хешування пароля (SHA256)
         public static string HashPassword(string password)
         {
             using (SHA256 sha256 = SHA256.Create())

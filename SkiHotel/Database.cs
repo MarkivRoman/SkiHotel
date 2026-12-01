@@ -16,7 +16,6 @@ namespace SkiHotel
 
         public static void InitializeDatabase()
         {
-            // 1. Create SkiHotelDB via master if it does not exist
             string masterConnectionString = @"Server=(localdb)\MSSQLLocalDB;Database=master;Trusted_Connection=True;";
             using (var masterConn = new SqlConnection(masterConnectionString))
             {
@@ -28,7 +27,6 @@ namespace SkiHotel
                 }
             }
 
-            // 2. Create all tables in SkiHotelDB
             using (var conn = GetConnection())
             {
                 conn.Open();
@@ -89,21 +87,76 @@ namespace SkiHotel
                             Sauna BIT,
                             TotalPrice DECIMAL(18, 2),
                             Status NVARCHAR(50),
-                            BotChatId BIGINT NULL
+                            BotChatId BIGINT NULL,
+                            CheckInDate DATETIME NULL,
+                            CheckOutDate DATETIME NULL,
+                            GuaranteedCheckInTime NVARCHAR(10) NOT NULL DEFAULT '14:00',
+                            PrepaymentAmount DECIMAL(18, 2) NOT NULL DEFAULT 0,
+                            IsAdvanceBooking BIT NOT NULL DEFAULT 0,
+                            ActualCheckInAt DATETIME NULL,
+                            ActualCheckOutAt DATETIME NULL
                         )
                     END";
                 ExecuteNonQuery(conn, createOrdersTable);
 
-                // Ensure BotChatId column exists even if Orders table was already created earlier
-                string addBotChatIdColumn = @"
+                string addOrderColumns = @"
                     IF NOT EXISTS (
                         SELECT * FROM sys.columns 
                         WHERE object_id = OBJECT_ID('Orders') AND name = 'BotChatId'
                     )
                     BEGIN
                         ALTER TABLE Orders ADD BotChatId BIGINT NULL;
+                    END
+                    IF NOT EXISTS (
+                        SELECT * FROM sys.columns 
+                        WHERE object_id = OBJECT_ID('Orders') AND name = 'CheckInDate'
+                    )
+                    BEGIN
+                        ALTER TABLE Orders ADD CheckInDate DATETIME NULL;
+                    END
+                    IF NOT EXISTS (
+                        SELECT * FROM sys.columns 
+                        WHERE object_id = OBJECT_ID('Orders') AND name = 'CheckOutDate'
+                    )
+                    BEGIN
+                        ALTER TABLE Orders ADD CheckOutDate DATETIME NULL;
+                    END
+                    IF NOT EXISTS (
+                        SELECT * FROM sys.columns 
+                        WHERE object_id = OBJECT_ID('Orders') AND name = 'GuaranteedCheckInTime'
+                    )
+                    BEGIN
+                        ALTER TABLE Orders ADD GuaranteedCheckInTime NVARCHAR(10) NOT NULL DEFAULT '14:00';
+                    END
+                    IF NOT EXISTS (
+                        SELECT * FROM sys.columns 
+                        WHERE object_id = OBJECT_ID('Orders') AND name = 'PrepaymentAmount'
+                    )
+                    BEGIN
+                        ALTER TABLE Orders ADD PrepaymentAmount DECIMAL(18, 2) NOT NULL DEFAULT 0;
+                    END
+                    IF NOT EXISTS (
+                        SELECT * FROM sys.columns 
+                        WHERE object_id = OBJECT_ID('Orders') AND name = 'IsAdvanceBooking'
+                    )
+                    BEGIN
+                        ALTER TABLE Orders ADD IsAdvanceBooking BIT NOT NULL DEFAULT 0;
+                    END
+                    IF NOT EXISTS (
+                        SELECT * FROM sys.columns 
+                        WHERE object_id = OBJECT_ID('Orders') AND name = 'ActualCheckInAt'
+                    )
+                    BEGIN
+                        ALTER TABLE Orders ADD ActualCheckInAt DATETIME NULL;
+                    END
+                    IF NOT EXISTS (
+                        SELECT * FROM sys.columns 
+                        WHERE object_id = OBJECT_ID('Orders') AND name = 'ActualCheckOutAt'
+                    )
+                    BEGIN
+                        ALTER TABLE Orders ADD ActualCheckOutAt DATETIME NULL;
                     END";
-                ExecuteNonQuery(conn, addBotChatIdColumn);
+                ExecuteNonQuery(conn, addOrderColumns);
 
                 string createReviewsTable = @"
                     IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'Reviews')
@@ -144,10 +197,8 @@ namespace SkiHotel
                     END";
                 ExecuteNonQuery(conn, createBotChatMessagesTable);
 
-                // 3. Seed WinForms admin/staff users
                 SeedUsers(conn);
 
-                // 4. One-time migration from legacy .txt files if tables are empty
                 MigrateLegacyEquipment(conn);
                 MigrateLegacyOrders(conn);
                 MigrateLegacyReviews(conn);

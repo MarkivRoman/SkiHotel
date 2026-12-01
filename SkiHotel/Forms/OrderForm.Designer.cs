@@ -24,7 +24,7 @@ namespace SkiHotel.Forms
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(8F, 16F);
             this.AutoScaleMode = AutoScaleMode.Font;
-            this.ClientSize = new Size(950, 620); // Збільшена ширина (880) та компактна висота (620)
+            this.ClientSize = new Size(950, 620);
             this.MinimumSize = new Size(950, 620);
             this.Name = "OrderForm";
             this.StartPosition = FormStartPosition.CenterScreen;

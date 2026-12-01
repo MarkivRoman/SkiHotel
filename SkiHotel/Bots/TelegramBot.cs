@@ -2,6 +2,7 @@
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Data.SqlClient;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -106,12 +107,15 @@ namespace SkiHotel
 
     public class DraftOrder
     {
+        public DateTime CheckInDate { get; set; } = DateTime.Today;
         public int Days { get; set; } = 1;
         public bool OwnEquipment { get; set; } = false;
         public bool HotelRoom { get; set; } = false;
         public bool Breakfast { get; set; } = false;
         public bool Sauna { get; set; } = false;
         public decimal TotalPrice { get; set; } = 0m;
+        public bool IsAdvanceBooking { get; set; } = false;
+        public decimal PrepaymentAmount { get; set; } = 0m;
 
         public string PendingFullName { get; set; } = "";
         public string PendingEmail { get; set; } = "";
@@ -208,13 +212,19 @@ namespace SkiHotel
             if (!SentOrderSignatures.Add(signature))
                 return;
 
+            DateTime checkIn = OrderService.GetEffectiveCheckInDate(order);
+            string prepayInfo = order.IsAdvanceBooking && order.PrepaymentAmount > 0
+                ? $"\nПередплата (50%): {order.PrepaymentAmount:0} UAH"
+                : "";
+
             string message =
-                $"🎿 *Нове замовлення #{order.Id}*\n" +
+                $"🎿 *Нове замовлення №{order.Id}*\n" +
                 $"👤 Клієнт: {order.ClientName}\n" +
                 $"📞 Телефон: {(string.IsNullOrWhiteSpace(order.Phone) ? "-" : order.Phone)}\n" +
                 $"📧 Email: {(string.IsNullOrWhiteSpace(order.Email) ? "-" : order.Email)}\n" +
-                $"📅 Днів: {order.SkiPassDays}\n" +
-                $"💰 Сума: {order.TotalPrice} UAH\n" +
+                $"📆 Заїзд: {checkIn:dd.MM.yyyy}, з {OrderService.GuaranteedCheckInHour:00}:00\n" +
+                $"📅 Кількість днів: {order.SkiPassDays}\n" +
+                $"💰 Загальна сума: {order.TotalPrice} UAH{prepayInfo}\n" +
                 $"📌 Статус: {order.Status}";
 
             foreach (long adminId in AdminChatIds)
@@ -247,17 +257,20 @@ namespace SkiHotel
                 lang = session.Language;
             }
 
+            DateTime checkIn = OrderService.GetEffectiveCheckInDate(order);
             string text = lang == "en"
-                ? $"🎉 *Booking #{order.Id} Confirmed!*\n\n" +
-                  $"Dear *{order.ClientName}*, your payment/booking has been confirmed by our administrator!\n" +
-                  $"📅 Days: *{order.SkiPassDays}*\n" +
-                  $"💰 Total: *{order.TotalPrice} UAH*\n\n" +
-                  $"We warmly look forward to welcoming you at *SkiHotel*! 🏔️⛷️"
-                : $"🎉 *Бронювання #{order.Id} підтверджено!*\n\n" +
-                  $"Шановний(-а) *{order.ClientName}*, наш адміністратор підтвердив ваше замовлення!\n" +
-                  $"📅 Кількість днів: *{order.SkiPassDays}*\n" +
-                  $"💰 Сума: *{order.TotalPrice} грн*\n\n" +
-                  $"Щиро чекаємо на вас у *SkiHotel*! 🏔️⛷️";
+                ? $"🎉 *Booking #{order.Id} Confirmed*\n\n" +
+                  $"Client: *{order.ClientName}*\n" +
+                  $"📆 Check-in: *{checkIn:dd.MM.yyyy}*, from *{OrderService.GuaranteedCheckInHour:00}:00*\n" +
+                  $"📅 Duration: *{order.SkiPassDays}* day(s)\n" +
+                  $"💰 Total amount: *{order.TotalPrice} UAH*\n\n" +
+                  $"Status: Confirmed."
+                : $"🎉 *Бронювання №{order.Id} підтверджено*\n\n" +
+                  $"Клієнт: *{order.ClientName}*\n" +
+                  $"📆 Заїзд: *{checkIn:dd.MM.yyyy}*, з *{OrderService.GuaranteedCheckInHour:00}:00*\n" +
+                  $"📅 Тривалість: *{order.SkiPassDays}* дн.\n" +
+                  $"💰 Загальна сума: *{order.TotalPrice} грн*\n\n" +
+                  $"Статус: Підтверджено.";
 
             try
             {
@@ -559,12 +572,14 @@ namespace SkiHotel
 
                     using (var reader = cmd.ExecuteReader())
                     {
+                        int checkInOrdinal = reader.GetOrdinal("CheckInDate");
                         while (reader.Read())
                         {
                             result.Add(new Order
                             {
                                 Id = Convert.ToInt32(reader["Id"]),
                                 CreatedAt = Convert.ToDateTime(reader["CreatedAt"]),
+                                CheckInDate = reader.IsDBNull(checkInOrdinal) ? (DateTime?)null : Convert.ToDateTime(reader["CheckInDate"]),
                                 ClientName = reader["ClientName"]?.ToString() ?? "",
                                 SkiPassDays = reader["SkiPassDays"] != DBNull.Value ? Convert.ToInt32(reader["SkiPassDays"]) : 1,
                                 TotalPrice = reader["TotalPrice"] != DBNull.Value ? Convert.ToDecimal(reader["TotalPrice"]) : 0m,
@@ -602,6 +617,8 @@ namespace SkiHotel
                 case "No": return isUk ? "❌ Ні" : "❌ No";
                 case "OwnEquip": return isUk ? "🎿 Власне спорядження" : "🎿 Own Equipment";
                 case "RentEquip": return isUk ? "🏂 Прокат спорядження (+800 грн)" : "🏂 Rent Equipment (+800 UAH)";
+                case "Today": return isUk ? "Сьогодні" : "Today";
+                case "Tomorrow": return isUk ? "Завтра" : "Tomorrow";
                 default: return key;
             }
         }
@@ -638,6 +655,8 @@ namespace SkiHotel
         private static string FormatOrderStatus(string status, string lang)
         {
             bool isUk = lang != "en";
+            if (status == "CheckedOut")
+                return isUk ? "Виселений (завершено)" : "Checked Out (completed)";
             if (status == "Booked" || status == "Заброньовано" || status == "Paid")
                 return isUk ? "✅ Оплачено та підтверджено" : "✅ Paid & Confirmed";
             return isUk ? "⏳ Очікує оплати / підтвердження" : "⏳ Waiting for payment / confirmation";
@@ -701,25 +720,43 @@ namespace SkiHotel
             await bot.SendMessage(chatId, prompt, parseMode: ParseMode.Markdown, replyMarkup: keyboard, cancellationToken: ct);
         }
 
+        private static async Task SendCheckInDateKeyboard(ITelegramBotClient bot, long chatId, string lang, string prompt, CancellationToken ct)
+        {
+            var keyboard = new ReplyKeyboardMarkup(new[]
+            {
+                new KeyboardButton[] { GetBtn(lang, "Today"), GetBtn(lang, "Tomorrow") }
+            })
+            {
+                ResizeKeyboard = true,
+                OneTimeKeyboard = true
+            };
+
+            await bot.SendMessage(chatId, prompt, parseMode: ParseMode.Markdown, replyMarkup: keyboard, cancellationToken: ct);
+        }
+
         private static async Task SendPaymentInvoiceAsync(ITelegramBotClient bot, long chatId, Order order, string lang, CancellationToken ct)
         {
             bool isUk = lang != "en";
-            int amountInKopecks = (int)(order.TotalPrice * 100);
+            decimal payableAmount = (order.IsAdvanceBooking && order.PrepaymentAmount > 0)
+                ? order.PrepaymentAmount
+                : order.TotalPrice;
+            int amountInKopecks = (int)(payableAmount * 100);
+
+            string labelText = order.IsAdvanceBooking && order.PrepaymentAmount > 0
+                ? (isUk ? $"Передплата 50% SkiHotel №{order.Id} ({order.SkiPassDays} дн.)" : $"50% Prepayment SkiHotel #{order.Id} ({order.SkiPassDays} days)")
+                : (isUk ? $"Бронювання SkiHotel #{order.Id} ({order.SkiPassDays} дн.)" : $"SkiHotel Booking #{order.Id} ({order.SkiPassDays} days)");
 
             var prices = new List<LabeledPrice>
             {
-                new LabeledPrice(
-                    isUk ? $"Бронювання SkiHotel #{order.Id} ({order.SkiPassDays} дн.)" : $"SkiHotel Booking #{order.Id} ({order.SkiPassDays} days)",
-                    amountInKopecks
-                )
+                new LabeledPrice(labelText, amountInKopecks)
             };
 
             await bot.SendInvoice(
                 chatId: chatId,
                 title: isUk ? $"Замовлення №{order.Id} — SkiHotel" : $"Order #{order.Id} — SkiHotel",
                 description: isUk
-                    ? $"Оплата послуг SkiHotel ({order.SkiPassDays} дн.). Тестова картка Portmone: 4444 3333 2222 1111"
-                    : $"SkiHotel services payment ({order.SkiPassDays} days). Test card: 4444 3333 2222 1111",
+                    ? $"Оплата послуг SkiHotel (заїзд {OrderService.GetEffectiveCheckInDate(order):dd.MM.yyyy} з {OrderService.GuaranteedCheckInHour:00}:00, {order.SkiPassDays} дн.). Тестова картка Portmone: 4444 3333 2222 1111"
+                    : $"SkiHotel services payment (check-in {OrderService.GetEffectiveCheckInDate(order):dd.MM.yyyy} from {OrderService.GuaranteedCheckInHour:00}:00, {order.SkiPassDays} days). Test card: 4444 3333 2222 1111",
                 payload: order.Id.ToString(),
                 providerToken: PaymentProviderToken,
                 currency: "UAH",
@@ -736,7 +773,6 @@ namespace SkiHotel
         {
             try
             {
-                // 1. ПЕРЕВІРКА ПЕРЕД ОПЛАТОЮ (PreCheckoutQuery)
                 if (update.PreCheckoutQuery != null)
                 {
                     var preCheckoutQuery = update.PreCheckoutQuery;
@@ -747,7 +783,6 @@ namespace SkiHotel
                     return;
                 }
 
-                // 2. ОБРОБКА УСПІШНОЇ ОПЛАТИ (SuccessfulPayment)
                 if (update.Message != null && update.Message.SuccessfulPayment != null)
                 {
                     var payment = update.Message.SuccessfulPayment;
@@ -804,7 +839,6 @@ namespace SkiHotel
                 string currentLang = currentSession.Language ?? "uk";
                 bool currentIsUk = currentLang != "en";
 
-                // 3. ПРИВ'ЯЗКА ЗА НОМЕРОМ ТЕЛЕФОНУ (MessageType.Contact)
                 if (update.Message.Contact != null)
                 {
                     string normalizedPhone = NormalizePhone(update.Message.Contact.PhoneNumber);
@@ -842,7 +876,6 @@ namespace SkiHotel
                     return;
                 }
 
-                // 4. ОБРОБКА ТЕКСТОВИХ ПОВІДОМЛЕНЬ
                 if (update.Message.Text != null)
                 {
                     string text = update.Message.Text.Trim();
@@ -988,7 +1021,7 @@ namespace SkiHotel
                         string ordersBlock = recentOrders.Count == 0
                             ? (currentIsUk ? "Бронювань ще немає." : "No bookings yet.")
                             : string.Join("\n", recentOrders.Select(o =>
-                                $"• #{o.Id} ({o.SkiPassDays} дн., {o.TotalPrice} грн) — {FormatOrderStatus(o.Status, currentLang)}"
+                                $"• #{o.Id} ({OrderService.GetEffectiveCheckInDate(o):dd.MM.yyyy}, {o.SkiPassDays} дн., {o.TotalPrice} грн) — {FormatOrderStatus(o.Status, currentLang)}"
                             ));
 
                         string notSpec = currentIsUk ? "Не вказано" : "Not specified";
@@ -1054,7 +1087,8 @@ namespace SkiHotel
                               "   • Номер у готелі: *2500 грн / день*\n" +
                               "   • Сніданок: *300 грн / день*\n" +
                               "   • Сауна: *500 грн*\n" +
-                              "2️⃣ *Онлайн-оплата:* Після оформлення замовлення бот одразу виставить рахунок для швидкої оплати карткою прямо у Telegram (Portmone)."
+                              "2️⃣ *Умови резервування:* Бронювання наперед можливе до 1 року з обов'язковою передплатою 50%. Заселення — з 14:00, виїзд — до 12:00.\n" +
+                              "3️⃣ *Онлайн-оплата:* Після оформлення замовлення бот одразу виставить рахунок для швидкої оплати карткою прямо у Telegram (Portmone)."
                             : "📄 *Booking & Payment Information at SkiHotel*\n\n" +
                               "1️⃣ *Rates:*\n" +
                               "   • Ski pass: *1000 UAH / day*\n" +
@@ -1062,7 +1096,8 @@ namespace SkiHotel
                               "   • Hotel room: *2500 UAH / day*\n" +
                               "   • Breakfast: *300 UAH / day*\n" +
                               "   • Sauna: *500 UAH*\n" +
-                              "2️⃣ *Online Payment:* Right after creating an order, the bot sends an instant Telegram payment invoice.";
+                              "2️⃣ *Reservation terms:* Advance booking is available up to 1 year ahead with a 50% prepayment. Check-in is from 14:00, check-out by 12:00.\n" +
+                              "3️⃣ *Online Payment:* Right after creating an order, the bot sends an instant Telegram payment invoice.";
 
                         await bot.SendMessage(msgChatId, infoText, parseMode: ParseMode.Markdown, cancellationToken: cancellationToken);
                         return;
@@ -1102,14 +1137,13 @@ namespace SkiHotel
                         }
 
                         currentSession.Draft = new DraftOrder();
-                        currentSession.Step = "OrderDays";
-                        await bot.SendMessage(
-                            msgChatId,
+                        currentSession.Step = "OrderCheckInDate";
+                        await SendCheckInDateKeyboard(
+                            bot, msgChatId, currentLang,
                             currentIsUk
-                                ? "📅 *Нове замовлення (крок 1/5)*\n\nВведіть кількість днів (від *1* до *14*):"
-                                : "📅 *New Order (step 1/5)*\n\nEnter number of days (from *1* to *14*):",
-                            parseMode: ParseMode.Markdown,
-                            cancellationToken: cancellationToken
+                                ? $"📅 *Нове замовлення (крок 1/6 — Дата заїзду)*\n\nОберіть кнопку нижче або введіть дату заїзду у форматі *ДД.ММ.РРРР* (до *{DateTime.Today.AddYears(1):dd.MM.yyyy}*):"
+                                : $"📅 *New Order (step 1/6 — Check-in Date)*\n\nChoose a button below or enter the check-in date as *DD.MM.YYYY* (up to *{DateTime.Today.AddYears(1):dd.MM.yyyy}*):",
+                            cancellationToken
                         );
                         return;
                     }
@@ -1358,6 +1392,60 @@ namespace SkiHotel
                         break;
                     }
 
+                case "OrderCheckInDate":
+                    {
+                        DateTime parsedDate;
+                        if (MatchesBtn(text, lang, "Today"))
+                        {
+                            parsedDate = DateTime.Today;
+                        }
+                        else if (MatchesBtn(text, lang, "Tomorrow"))
+                        {
+                            parsedDate = DateTime.Today.AddDays(1);
+                        }
+                        else if (!DateTime.TryParseExact(
+                            text.Trim(),
+                            new[] { "dd.MM.yyyy", "d.M.yyyy", "dd/MM/yyyy", "yyyy-MM-dd" },
+                            CultureInfo.InvariantCulture,
+                            DateTimeStyles.None,
+                            out parsedDate))
+                        {
+                            await SendCheckInDateKeyboard(
+                                bot, chatId, lang,
+                                isUk
+                                    ? "❌ Некоректний формат дати. Введіть дату як *ДД.ММ.РРРР* (наприклад, *15.12.2026*) або натисніть кнопку:"
+                                    : "❌ Invalid date format. Enter the date as *DD.MM.YYYY* (e.g., *15.12.2026*) or press a button:",
+                                ct
+                            );
+                            return;
+                        }
+
+                        parsedDate = parsedDate.Date;
+                        if (parsedDate < DateTime.Today || parsedDate > DateTime.Today.AddYears(1))
+                        {
+                            await SendCheckInDateKeyboard(
+                                bot, chatId, lang,
+                                isUk
+                                    ? $"❌ Дата заїзду має бути в межах від *{DateTime.Today:dd.MM.yyyy}* до *{DateTime.Today.AddYears(1):dd.MM.yyyy}*:"
+                                    : $"❌ Check-in date must be between *{DateTime.Today:dd.MM.yyyy}* and *{DateTime.Today.AddYears(1):dd.MM.yyyy}*:",
+                                ct
+                            );
+                            return;
+                        }
+
+                        session.Draft.CheckInDate = parsedDate;
+                        session.Step = "OrderDays";
+                        await bot.SendMessage(
+                            chatId,
+                            isUk
+                                ? $"📅 *Крок 2/6 — Кількість днів*\nОбрана дата заїзду: *{parsedDate:dd.MM.yyyy}* (заселення з {OrderService.GuaranteedCheckInHour:00}:00).\n\nВведіть кількість днів (від *1* до *14*):"
+                                : $"📅 *Step 2/6 — Number of Days*\nSelected check-in date: *{parsedDate:dd.MM.yyyy}* (check-in from {OrderService.GuaranteedCheckInHour:00}:00).\n\nEnter number of days (from *1* to *14*):",
+                            parseMode: ParseMode.Markdown,
+                            cancellationToken: ct
+                        );
+                        break;
+                    }
+
                 case "OrderDays":
                     {
                         if (!int.TryParse(text, out int days) || days < 1 || days > 14)
@@ -1367,6 +1455,27 @@ namespace SkiHotel
                                 isUk ? "❌ Введіть число від *1* до *14*:" : "❌ Enter a number from *1* to *14*:",
                                 parseMode: ParseMode.Markdown,
                                 cancellationToken: ct
+                            );
+                            return;
+                        }
+
+                        int freeSpots = OrderService.GetFreeSpotsForRange(session.Draft.CheckInDate, days);
+                        if (freeSpots <= 0)
+                        {
+                            DateTime? nearest = OrderService.FindNearestAvailableDate(session.Draft.CheckInDate.AddDays(1), days);
+                            string nearestText = nearest.HasValue
+                                ? (isUk
+                                    ? $" Найближча вільна дата для {days} дн.: *{nearest.Value:dd.MM.yyyy}* (заселення з {OrderService.GuaranteedCheckInHour:00}:00)."
+                                    : $" Earliest available date for {days} day(s): *{nearest.Value:dd.MM.yyyy}* (check-in from {OrderService.GuaranteedCheckInHour:00}:00).")
+                                : "";
+
+                            session.Step = "OrderCheckInDate";
+                            await SendCheckInDateKeyboard(
+                                bot, chatId, lang,
+                                isUk
+                                    ? $"❌ На період *{session.Draft.CheckInDate:dd.MM.yyyy} - {session.Draft.CheckInDate.AddDays(days):dd.MM.yyyy}* вільних місць немає (зайнято 20 з 20).{nearestText}\n\nВведіть іншу дату заїзду (*ДД.ММ.РРРР*):"
+                                    : $"❌ No available spots for *{session.Draft.CheckInDate:dd.MM.yyyy} - {session.Draft.CheckInDate.AddDays(days):dd.MM.yyyy}* (20 of 20 occupied).{nearestText}\n\nPlease enter another check-in date (*DD.MM.YYYY*):",
+                                ct
                             );
                             return;
                         }
@@ -1386,8 +1495,8 @@ namespace SkiHotel
                         await bot.SendMessage(
                             chatId,
                             isUk
-                                ? "🎿 *Крок 2/5 — Спорядження*\nОберіть варіант:"
-                                : "🎿 *Step 2/5 — Equipment*\nChoose an option:",
+                                ? $"✓ Доступно місць на {session.Draft.CheckInDate:dd.MM.yyyy} - {session.Draft.CheckInDate.AddDays(days):dd.MM.yyyy}: *{freeSpots} з {OrderService.MaxCapacity}*.\n\n🎿 *Крок 3/6 — Спорядження*\nОберіть варіант:"
+                                : $"✓ Available spots for {session.Draft.CheckInDate:dd.MM.yyyy} - {session.Draft.CheckInDate.AddDays(days):dd.MM.yyyy}: *{freeSpots} of {OrderService.MaxCapacity}*.\n\n🎿 *Step 3/6 — Equipment*\nChoose an option:",
                             parseMode: ParseMode.Markdown,
                             replyMarkup: eqKeyboard,
                             cancellationToken: ct
@@ -1419,8 +1528,8 @@ namespace SkiHotel
                         await SendYesNoKeyboard(
                             bot, chatId, lang,
                             isUk
-                                ? "🏨 *Крок 3/5 — Номер у готелі (+2500 грн/день)?*"
-                                : "🏨 *Step 3/5 — Hotel room (+2500 UAH/day)?*",
+                                ? "🏨 *Крок 4/6 — Номер у готелі (+2500 грн/день)?*"
+                                : "🏨 *Step 4/6 — Hotel room (+2500 UAH/day)?*",
                             ct
                         );
                         break;
@@ -1439,8 +1548,8 @@ namespace SkiHotel
                         await SendYesNoKeyboard(
                             bot, chatId, lang,
                             isUk
-                                ? "🍳 *Крок 4/5 — Сніданок (+300 грн/день)?*"
-                                : "🍳 *Step 4/5 — Breakfast (+300 UAH/day)?*",
+                                ? "🍳 *Крок 5/6 — Сніданок (+300 грн/день)?*"
+                                : "🍳 *Step 5/6 — Breakfast (+300 UAH/day)?*",
                             ct
                         );
                         break;
@@ -1459,8 +1568,8 @@ namespace SkiHotel
                         await SendYesNoKeyboard(
                             bot, chatId, lang,
                             isUk
-                                ? "🔥 *Крок 5/5 — Сауна (+500 грн)?*"
-                                : "🔥 *Step 5/5 — Sauna (+500 UAH)?*",
+                                ? "🔥 *Крок 6/6 — Сауна (+500 грн)?*"
+                                : "🔥 *Step 6/6 — Sauna (+500 UAH)?*",
                             ct
                         );
                         break;
@@ -1476,6 +1585,10 @@ namespace SkiHotel
 
                         session.Draft.Sauna = MatchesBtn(text, lang, "Yes");
                         session.Draft.TotalPrice = CalculateDraftTotal(session.Draft);
+                        session.Draft.IsAdvanceBooking = session.Draft.CheckInDate.Date > DateTime.Today;
+                        session.Draft.PrepaymentAmount = session.Draft.IsAdvanceBooking
+                            ? Math.Round(session.Draft.TotalPrice * 0.5m, 0)
+                            : 0m;
                         session.Step = "OrderConfirm";
 
                         string yesStr = isUk ? "Так" : "Yes";
@@ -1484,22 +1597,39 @@ namespace SkiHotel
                             ? (isUk ? "Власне" : "Own")
                             : (isUk ? "Прокат" : "Rental");
 
+                        DateTime checkIn = session.Draft.CheckInDate.Date;
+                        DateTime checkOut = checkIn.AddDays(session.Draft.Days);
+                        string prepayBlockUk = session.Draft.IsAdvanceBooking
+                            ? $"• Передплата зараз (50%): *{session.Draft.PrepaymentAmount} грн*\n" +
+                              $"• Залишок при заселенні: *{session.Draft.TotalPrice - session.Draft.PrepaymentAmount} грн*\n"
+                            : $"• До сплати: *{session.Draft.TotalPrice} грн*\n";
+                        string prepayBlockEn = session.Draft.IsAdvanceBooking
+                            ? $"• Prepayment now (50%): *{session.Draft.PrepaymentAmount} UAH*\n" +
+                              $"• Balance on check-in: *{session.Draft.TotalPrice - session.Draft.PrepaymentAmount} UAH*\n"
+                            : $"• Total due: *{session.Draft.TotalPrice} UAH*\n";
+
                         string summary = isUk
                             ? $"🧾 *Підтвердження замовлення*\n\n" +
+                              $"• Заїзд: *{checkIn:dd.MM.yyyy}* (з *{OrderService.GuaranteedCheckInHour:00}:00*)\n" +
+                              $"• Виїзд: *{checkOut:dd.MM.yyyy}* (до *{OrderService.CheckOutHour:00}:00*)\n" +
                               $"• Днів: *{session.Draft.Days}*\n" +
                               $"• Спорядження: *{eqStr}*\n" +
                               $"• Готель: *{(session.Draft.HotelRoom ? yesStr : noStr)}*\n" +
                               $"• Сніданок: *{(session.Draft.Breakfast ? yesStr : noStr)}*\n" +
                               $"• Сауна: *{(session.Draft.Sauna ? yesStr : noStr)}*\n" +
-                              $"• До сплати: *{session.Draft.TotalPrice} грн*\n\n" +
+                              $"• Загальна вартість: *{session.Draft.TotalPrice} грн*\n" +
+                              prepayBlockUk + "\n" +
                               $"*Підтвердити створення замовлення та перейти до оплати?*"
                             : $"🧾 *Order Confirmation*\n\n" +
+                              $"• Check-in: *{checkIn:dd.MM.yyyy}* (from *{OrderService.GuaranteedCheckInHour:00}:00*)\n" +
+                              $"• Check-out: *{checkOut:dd.MM.yyyy}* (by *{OrderService.CheckOutHour:00}:00*)\n" +
                               $"• Days: *{session.Draft.Days}*\n" +
                               $"• Equipment: *{eqStr}*\n" +
                               $"• Hotel: *{(session.Draft.HotelRoom ? yesStr : noStr)}*\n" +
                               $"• Breakfast: *{(session.Draft.Breakfast ? yesStr : noStr)}*\n" +
                               $"• Sauna: *{(session.Draft.Sauna ? yesStr : noStr)}*\n" +
-                              $"• Total: *{session.Draft.TotalPrice} UAH*\n\n" +
+                              $"• Total cost: *{session.Draft.TotalPrice} UAH*\n" +
+                              prepayBlockEn + "\n" +
                               $"*Confirm order creation and proceed to payment?*";
 
                         await SendYesNoKeyboard(bot, chatId, lang, summary, ct);
@@ -1551,6 +1681,19 @@ namespace SkiHotel
                         string email = string.IsNullOrWhiteSpace(acc.Email) ? $"{phone.Replace("+", "")}@skihotel.local" : acc.Email.Trim();
                         string skill = NormalizeSkillFromInput(acc.SkillLevel);
 
+                        if (OrderService.GetFreeSpotsForRange(session.Draft.CheckInDate, session.Draft.Days) <= 0)
+                        {
+                            session.Step = "None";
+                            await SendAccountMenu(
+                                bot, chatId, lang,
+                                isUk
+                                    ? $"❌ На обраний період ({session.Draft.CheckInDate:dd.MM.yyyy}) вільні місця закінчилися."
+                                    : $"❌ No free spots remain for the selected period ({session.Draft.CheckInDate:dd.MM.yyyy}).",
+                                ct
+                            );
+                            return;
+                        }
+
                         Order order = new Order
                         {
                             ClientName = clientName,
@@ -1566,6 +1709,11 @@ namespace SkiHotel
                             Breakfast = session.Draft.Breakfast,
                             Sauna = session.Draft.Sauna,
                             TotalPrice = session.Draft.TotalPrice,
+                            CheckInDate = session.Draft.CheckInDate.Date.AddHours(OrderService.GuaranteedCheckInHour),
+                            CheckOutDate = session.Draft.CheckInDate.Date.AddDays(session.Draft.Days).AddHours(OrderService.CheckOutHour),
+                            GuaranteedCheckInTime = $"{OrderService.GuaranteedCheckInHour:00}:00",
+                            IsAdvanceBooking = session.Draft.IsAdvanceBooking,
+                            PrepaymentAmount = session.Draft.PrepaymentAmount,
                             Status = "Incoming",
                             BotChatId = chatId
                         };
@@ -1589,11 +1737,21 @@ namespace SkiHotel
 
                         await SendNewOrderNotificationAsync(order);
 
+                        decimal payableNow = (order.IsAdvanceBooking && order.PrepaymentAmount > 0)
+                            ? order.PrepaymentAmount
+                            : order.TotalPrice;
+                        string payLabelUk = order.IsAdvanceBooking
+                            ? $" (передплата 50% від {order.TotalPrice} UAH)"
+                            : "";
+                        string payLabelEn = order.IsAdvanceBooking
+                            ? $" (50% prepayment of {order.TotalPrice} UAH)"
+                            : "";
+
                         await SendAccountMenu(
                             bot, chatId, lang,
                             isUk
-                                ? $"✅ *Замовлення #{order.Id} створено!*\nНатисніть кнопку *«Заплатити {order.TotalPrice} UAH»* у картці рахунку нижче для тестової оплати:"
-                                : $"✅ *Order #{order.Id} created!*\nPress *«Pay {order.TotalPrice} UAH»* in the invoice card below for test payment:",
+                                ? $"✅ *Замовлення #{order.Id} створено!*\nНатисніть кнопку *«Заплатити {payableNow} UAH»*{payLabelUk} у картці рахунку нижче для оплати:"
+                                : $"✅ *Order #{order.Id} created!*\nPress *«Pay {payableNow} UAH»*{payLabelEn} in the invoice card below to pay:",
                             ct
                         );
 

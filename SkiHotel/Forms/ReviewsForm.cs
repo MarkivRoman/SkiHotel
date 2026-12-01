@@ -4,82 +4,192 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Linq;
 using System.Windows.Forms;
-using SkiHotel.Services;
 using SkiHotel.Models;
+using SkiHotel.Services;
+using SkiHotel.UI;
 
 namespace SkiHotel.Forms
 {
     public partial class ReviewsForm : Form
     {
-        private FlowLayoutPanel panelReviewsContainer = new FlowLayoutPanel();
-        private Label title = new Label();
-        private Label lblAverage = new Label();
+        private RoundedPanel summaryCard;
+        private Label lblBigScore;
+        private Label lblBigStars;
+        private Label lblReviewCount;
+        private ModernProgressBar[] distBars = new ModernProgressBar[5];
+        private Label[] distCounts = new Label[5];
 
-        private Button btnFilterAll = new Button();
-        private Button btnFilterGood = new Button();
-        private Button btnFilterBad = new Button();
+        private RoundedPanel filterBar;
+        private ModernButton btnFilterAll;
+        private ModernButton btnFilterGood;
+        private ModernButton btnFilterNeutral;
+        private ModernButton btnFilterBad;
+        private ModernInputBox txtSearch;
+
+        private FlowLayoutPanel panelReviewsContainer;
 
         private List<Review> allReviews = new List<Review>();
         private string currentFilter = "ALL";
 
         public ReviewsForm()
         {
-            Text = "Customer Reviews — SKI HOTEL";
-            StartPosition = FormStartPosition.CenterScreen;
-            WindowState = FormWindowState.Maximized;
-            MinimumSize = new Size(950, 600);
-            BackColor = Color.FromArgb(240, 245, 250);
-            Font = new Font("Segoe UI", 10);
+            InitializeComponent();
+            Theme.EnableDoubleBuffer(this);
+            SetupUI();
+            LocalizationManager.LanguageChanged += ApplyLanguage;
+            this.FormClosed += (s, e) => LocalizationManager.LanguageChanged -= ApplyLanguage;
+            LoadReviews();
+            ApplyLanguage();
+        }
 
-            Panel topPanel = new Panel
+        private void SetupUI()
+        {
+            BackColor = Theme.BgCanvas;
+            Font = Theme.FontBody(10f);
+
+            summaryCard = new RoundedPanel
             {
                 Dock = DockStyle.Top,
-                Height = 100,
-                BackColor = Color.White,
-                Padding = new Padding(25, 0, 25, 0)
+                Height = 148,
+                FillColor = Theme.BgCard,
+                BorderColor = Theme.Border,
+                BorderRadius = 0
             };
 
-            title = new Label
+            lblBigScore = new Label
             {
-                Text = "Customer Reviews",
-                Font = new Font("Segoe UI", 18, FontStyle.Bold),
-                ForeColor = Color.FromArgb(30, 60, 90),
-                Location = new Point(25, 12),
+                Text = "—",
+                Font = Theme.FontDisplay(32f),
+                ForeColor = Theme.TextPrimary,
+                Location = new Point(26, 20),
+                Size = new Size(110, 54)
+            };
+
+            lblBigStars = new Label
+            {
+                Text = "☆☆☆☆☆",
+                Font = Theme.FontH2(14f),
+                ForeColor = Theme.Warning,
+                Location = new Point(28, 76),
                 AutoSize = true
             };
 
-            lblAverage.Location = new Point(25, 55);
-            lblAverage.Font = new Font("Segoe UI", 11, FontStyle.Bold);
-            lblAverage.ForeColor = Color.FromArgb(30, 100, 70);
-            lblAverage.AutoSize = true;
+            lblReviewCount = new Label
+            {
+                Text = "0 reviews",
+                Font = Theme.FontSmall(9.5f),
+                ForeColor = Theme.TextSecondary,
+                Location = new Point(28, 108),
+                AutoSize = true
+            };
 
-            btnFilterAll = CreateFilterButton("All", 350, true);
-            btnFilterGood = CreateFilterButton("🟢 Good (4-5)", 500, false);
-            btnFilterBad = CreateFilterButton("🔴 Bad (1-2)", 650, false);
+            summaryCard.Controls.Add(lblBigScore);
+            summaryCard.Controls.Add(lblBigStars);
+            summaryCard.Controls.Add(lblReviewCount);
 
-            btnFilterAll.Click += (s, e) => SetFilter("ALL", btnFilterAll);
-            btnFilterGood.Click += (s, e) => SetFilter("GOOD", btnFilterGood);
-            btnFilterBad.Click += (s, e) => SetFilter("BAD", btnFilterBad);
+            for (int i = 0; i < 5; i++)
+            {
+                int stars = 5 - i;
+                int y = 18 + i * 23;
 
-            topPanel.Controls.Add(title);
-            topPanel.Controls.Add(lblAverage);
-            topPanel.Controls.Add(btnFilterAll);
-            topPanel.Controls.Add(btnFilterGood);
-            topPanel.Controls.Add(btnFilterBad);
+                Label lblStar = new Label
+                {
+                    Text = $"{stars} ★",
+                    Font = Theme.FontSmallBold(8.5f),
+                    ForeColor = Theme.TextSecondary,
+                    Location = new Point(210, y),
+                    Size = new Size(34, 18)
+                };
 
-            panelReviewsContainer.Dock = DockStyle.Fill;
-            panelReviewsContainer.AutoScroll = true;
-            panelReviewsContainer.BackColor = Color.FromArgb(240, 245, 250);
-            panelReviewsContainer.Padding = new Padding(20);
+                ModernProgressBar bar = new ModernProgressBar
+                {
+                    Location = new Point(250, y + 4),
+                    Size = new Size(280, 10),
+                    Maximum = 100,
+                    Value = 0,
+                    FillColor = stars >= 4 ? Theme.Success : (stars == 3 ? Theme.Warning : Theme.Danger)
+                };
+
+                Label lblCount = new Label
+                {
+                    Text = "0",
+                    Font = Theme.FontSmall(8.5f),
+                    ForeColor = Theme.TextMuted,
+                    Location = new Point(540, y),
+                    Size = new Size(46, 18)
+                };
+
+                distBars[i] = bar;
+                distCounts[i] = lblCount;
+
+                summaryCard.Controls.Add(lblStar);
+                summaryCard.Controls.Add(bar);
+                summaryCard.Controls.Add(lblCount);
+            }
+
+            filterBar = new RoundedPanel
+            {
+                Dock = DockStyle.Top,
+                Size = new Size(900, 64),
+                FillColor = Theme.BgSubtle,
+                BorderColor = Theme.Border,
+                BorderRadius = 0
+            };
+
+            btnFilterAll = CreateFilterBtn("All", 26, ButtonVariant.Primary, 95);
+            btnFilterGood = CreateFilterBtn("Positive (4-5★)", 130, ButtonVariant.Secondary, 130);
+            btnFilterNeutral = CreateFilterBtn("Neutral (3★)", 269, ButtonVariant.Secondary, 130);
+            btnFilterBad = CreateFilterBtn("Negative (1-2★)", 408, ButtonVariant.Secondary, 125);
+
+            btnFilterAll.Click += (s, e) => SetFilter("ALL");
+            btnFilterGood.Click += (s, e) => SetFilter("GOOD");
+            btnFilterNeutral.Click += (s, e) => SetFilter("NEUTRAL");
+            btnFilterBad.Click += (s, e) => SetFilter("BAD");
+
+            txtSearch = new ModernInputBox
+            {
+                Location = new Point(filterBar.Width - 296, 13),
+                Size = new Size(270, 38),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                Placeholder = "Search reviews..."
+            };
+            txtSearch.InputTextChanged += (s, e) => DisplayFilteredReviews();
+
+            filterBar.Controls.Add(btnFilterAll);
+            filterBar.Controls.Add(btnFilterGood);
+            filterBar.Controls.Add(btnFilterNeutral);
+            filterBar.Controls.Add(btnFilterBad);
+            filterBar.Controls.Add(txtSearch);
+
+            panelReviewsContainer = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                AutoScroll = true,
+                FlowDirection = FlowDirection.TopDown,
+                WrapContents = false,
+                BackColor = Theme.BgCanvas,
+                Padding = new Padding(26, 18, 26, 24)
+            };
+            Theme.EnableDoubleBuffer(panelReviewsContainer);
+            panelReviewsContainer.Resize += (s, e) => ResizeCards();
 
             Controls.Add(panelReviewsContainer);
-            Controls.Add(topPanel);
+            Controls.Add(filterBar);
+            Controls.Add(summaryCard);
+            panelReviewsContainer.BringToFront();
+        }
 
-            LocalizationManager.LanguageChanged += ApplyLanguage;
-            this.FormClosed += (s, e) => LocalizationManager.LanguageChanged -= ApplyLanguage;
-
-            LoadReviews();
-            ApplyLanguage();
+        private ModernButton CreateFilterBtn(string text, int x, ButtonVariant variant, int width)
+        {
+            return new ModernButton
+            {
+                Text = text,
+                Location = new Point(x, 14),
+                Size = new Size(width, 36),
+                Variant = variant,
+                BorderRadius = 9,
+                Font = Theme.FontSmallBold(9f)
+            };
         }
 
         private void ApplyLanguage()
@@ -87,235 +197,222 @@ namespace SkiHotel.Forms
             bool isUk = LocalizationManager.AppLanguage == "uk";
 
             Text = isUk ? "Відгуки клієнтів — SKI HOTEL" : "Customer Reviews — SKI HOTEL";
-            title.Text = isUk ? "Відгуки клієнтів" : "Customer Reviews";
-
             btnFilterAll.Text = isUk ? "Усі" : "All";
-            btnFilterGood.Text = isUk ? "🟢 Хороші (4-5)" : "🟢 Good (4-5)";
-            btnFilterBad.Text = isUk ? "🔴 Погані (1-2)" : "🔴 Bad (1-2)";
+            btnFilterGood.Text = isUk ? "Позитивні (4-5★)" : "Positive (4-5★)";
+            btnFilterNeutral.Text = isUk ? "Нейтральні (3★)" : "Neutral (3★)";
+            btnFilterBad.Text = isUk ? "Негативні (1-2★)" : "Negative (1-2★)";
+            txtSearch.Placeholder = isUk ? "Пошук за іменем або текстом" : "Search by name or comment";
 
-            UpdateAverageLabel();
+            UpdateSummary();
             DisplayFilteredReviews();
         }
 
-        private void UpdateAverageLabel()
-        {
-            bool isUk = LocalizationManager.AppLanguage == "uk";
-
-            if (allReviews == null || allReviews.Count == 0)
-            {
-                lblAverage.Text = isUk ? "Середня оцінка: немає даних" : "Average rating: no data";
-            }
-            else
-            {
-                double avgScore = allReviews.Average(r => r.Rating);
-                double percentage = (avgScore / 5.0) * 100.0;
-                lblAverage.Text = isUk
-                    ? $"Загальна середня оцінка: {avgScore:0.1} / 5  ({percentage:0.0}%)"
-                    : $"Overall average rating: {avgScore:0.1} / 5  ({percentage:0.0}%)";
-            }
-        }
-
-        private Button CreateFilterButton(string text, int xPos, bool active)
-        {
-            Button btn = new Button
-            {
-                Text = text,
-                Location = new Point(xPos, 35),
-                Size = new Size(140, 36),
-                Font = new Font("Segoe UI", 10, active ? FontStyle.Bold : FontStyle.Regular),
-                BackColor = active ? Color.FromArgb(30, 60, 90) : Color.FromArgb(235, 242, 248),
-                ForeColor = active ? Color.White : Color.FromArgb(30, 60, 90),
-                FlatStyle = FlatStyle.Flat,
-                Cursor = Cursors.Hand
-            };
-            btn.FlatAppearance.BorderSize = 0;
-            return btn;
-        }
-
-        private void SetFilter(string filterType, Button clickedButton)
+        private void SetFilter(string filterType)
         {
             currentFilter = filterType;
-            UpdateFilterButtonStyles(clickedButton);
+            btnFilterAll.Variant = filterType == "ALL" ? ButtonVariant.Primary : ButtonVariant.Secondary;
+            btnFilterGood.Variant = filterType == "GOOD" ? ButtonVariant.Primary : ButtonVariant.Secondary;
+            btnFilterNeutral.Variant = filterType == "NEUTRAL" ? ButtonVariant.Primary : ButtonVariant.Secondary;
+            btnFilterBad.Variant = filterType == "BAD" ? ButtonVariant.Primary : ButtonVariant.Secondary;
             DisplayFilteredReviews();
-        }
-
-        private void UpdateFilterButtonStyles(Button activeBtn)
-        {
-            Button[] buttons = { btnFilterAll, btnFilterGood, btnFilterBad };
-            foreach (var b in buttons)
-            {
-                if (b == activeBtn)
-                {
-                    b.BackColor = Color.FromArgb(30, 60, 90);
-                    b.ForeColor = Color.White;
-                    b.Font = new Font("Segoe UI", 10, FontStyle.Bold);
-                }
-                else
-                {
-                    b.BackColor = Color.FromArgb(235, 242, 248);
-                    b.ForeColor = Color.FromArgb(30, 60, 90);
-                    b.Font = new Font("Segoe UI", 10, FontStyle.Regular);
-                }
-            }
         }
 
         private void LoadReviews()
         {
             allReviews = ReviewService.GetAllReviews();
-            UpdateAverageLabel();
+            UpdateSummary();
             DisplayFilteredReviews();
+        }
+
+        private void UpdateSummary()
+        {
+            bool isUk = LocalizationManager.AppLanguage == "uk";
+
+            if (allReviews == null || allReviews.Count == 0)
+            {
+                lblBigScore.Text = "0.0";
+                lblBigStars.Text = "☆☆☆☆☆";
+                lblReviewCount.Text = isUk ? "Немає відгуків" : "No reviews yet";
+                for (int i = 0; i < 5; i++)
+                {
+                    distBars[i].Value = 0;
+                    distCounts[i].Text = "0";
+                }
+                return;
+            }
+
+            double avgScore = allReviews.Average(r => r.Rating);
+            double pct = (avgScore / 5.0) * 100.0;
+            int filledStars = Math.Max(0, Math.Min(5, (int)Math.Round(avgScore)));
+
+            lblBigScore.Text = $"{avgScore:0.1}";
+            lblBigStars.Text = new string('★', filledStars) + new string('☆', 5 - filledStars);
+            lblReviewCount.Text = isUk
+                ? $"Кількість відгуків: {allReviews.Count} | Індекс задоволеності: {pct:0}%"
+                : $"Reviews count: {allReviews.Count} | Satisfaction index: {pct:0}%";
+
+            int total = allReviews.Count;
+            for (int i = 0; i < 5; i++)
+            {
+                int starVal = 5 - i;
+                int count = allReviews.Count(r => r.Rating == starVal);
+                distBars[i].Value = (int)Math.Round((count * 100.0) / total);
+                distCounts[i].Text = count.ToString();
+            }
         }
 
         private void DisplayFilteredReviews()
         {
             bool isUk = LocalizationManager.AppLanguage == "uk";
+            string q = (txtSearch.Text ?? "").Trim().ToLower();
+
+            IEnumerable<Review> query = allReviews;
+            if (currentFilter == "GOOD") query = query.Where(r => r.Rating >= 4);
+            else if (currentFilter == "NEUTRAL") query = query.Where(r => r.Rating == 3);
+            else if (currentFilter == "BAD") query = query.Where(r => r.Rating <= 2);
+
+            if (!string.IsNullOrEmpty(q))
+            {
+                query = query.Where(r =>
+                    (r.ClientName ?? "").ToLower().Contains(q) ||
+                    (r.Comment ?? "").ToLower().Contains(q));
+            }
+
+            var filtered = query.OrderByDescending(r => r.Id).ToList();
+
+            panelReviewsContainer.SuspendLayout();
             panelReviewsContainer.Controls.Clear();
 
-            var filtered = allReviews;
-            if (currentFilter == "GOOD")
-            {
-                filtered = allReviews.Where(r => r.Rating >= 4).ToList();
-            }
-            else if (currentFilter == "BAD")
-            {
-                filtered = allReviews.Where(r => r.Rating <= 2).ToList();
-            }
-
-            if (filtered == null || filtered.Count == 0)
+            if (filtered.Count == 0)
             {
                 Label lblEmpty = new Label
                 {
                     Text = isUk ? "Відгуків за цим фільтром не знайдено." : "No reviews found for this filter.",
-                    Font = new Font("Segoe UI", 13, FontStyle.Italic),
-                    ForeColor = Color.Gray,
+                    Font = Theme.FontBody(11f),
+                    ForeColor = Theme.TextMuted,
                     AutoSize = true,
-                    Location = new Point(30, 30)
+                    Padding = new Padding(6, 18, 6, 6)
                 };
                 panelReviewsContainer.Controls.Add(lblEmpty);
+                panelReviewsContainer.ResumeLayout();
                 return;
             }
 
             foreach (var review in filtered)
             {
-                panelReviewsContainer.Controls.Add(CreateReviewCard(review));
+                panelReviewsContainer.Controls.Add(CreateReviewCard(review, isUk));
+            }
+            ResizeCards();
+            panelReviewsContainer.ResumeLayout();
+        }
+
+        private void ResizeCards()
+        {
+            int w = Math.Max(700, panelReviewsContainer.ClientSize.Width - 54);
+            foreach (Control c in panelReviewsContainer.Controls)
+            {
+                if (c is RoundedPanel) c.Width = w;
             }
         }
 
-        private Panel CreateReviewCard(Review review)
+        private RoundedPanel CreateReviewCard(Review review, bool isUk)
         {
-            bool isUk = LocalizationManager.AppLanguage == "uk";
+            int cardW = Math.Max(700, panelReviewsContainer.ClientSize.Width - 54);
 
-            Color cardBg = Color.White;
-            Color borderColor = Color.FromArgb(210, 220, 230);
-            Color avatarBg = Color.FromArgb(50, 100, 150);
+            Color accent = review.Rating >= 4 ? Theme.Success : (review.Rating == 3 ? Theme.Warning : Theme.Danger);
+            Color softBg = review.Rating >= 4 ? Theme.SuccessSoft : (review.Rating == 3 ? Theme.WarningSoft : Theme.DangerSoft);
 
-            if (review.Rating >= 4)
-            {
-                cardBg = Color.FromArgb(235, 250, 238);
-                borderColor = Color.FromArgb(160, 220, 175);
-                avatarBg = Color.FromArgb(40, 140, 60);
-            }
-            else if (review.Rating == 3)
-            {
-                cardBg = Color.FromArgb(255, 253, 230);
-                borderColor = Color.FromArgb(230, 220, 140);
-                avatarBg = Color.FromArgb(180, 140, 0);
-            }
-            else
-            {
-                cardBg = Color.FromArgb(255, 235, 235);
-                borderColor = Color.FromArgb(240, 170, 170);
-                avatarBg = Color.FromArgb(200, 50, 50);
-            }
+            string commentText = string.IsNullOrWhiteSpace(review.Comment)
+                ? (isUk ? "Без коментаря" : "No comment provided")
+                : review.Comment.Trim();
 
-            Panel card = new Panel
-            {
-                Width = 860,
-                Height = 110,
-                BackColor = cardBg,
-                Margin = new Padding(0, 0, 0, 15)
-            };
+            Size textSize = TextRenderer.MeasureText(
+                commentText,
+                Theme.FontBody(10f),
+                new Size(Math.Max(400, cardW - 110), 0),
+                TextFormatFlags.WordBreak
+            );
+            int cardHeight = Math.Max(104, 68 + textSize.Height + 18);
 
-            card.Paint += (s, e) =>
+            RoundedPanel card = new RoundedPanel
             {
-                using (Pen pen = new Pen(borderColor, 1.5f))
-                {
-                    e.Graphics.DrawRectangle(pen, 0, 0, card.Width - 1, card.Height - 1);
-                }
+                Size = new Size(cardW, cardHeight),
+                FillColor = Theme.BgCard,
+                BorderColor = Theme.Border,
+                BorderRadius = 12,
+                Margin = new Padding(0, 0, 0, 12),
+                TopAccentColor = accent,
+                TopAccentHeight = 3
             };
 
             PictureBox avatarBox = new PictureBox
             {
-                Size = new Size(45, 45),
-                Location = new Point(20, 18),
+                Size = new Size(42, 42),
+                Location = new Point(18, 18),
                 BackColor = Color.Transparent
             };
-
             avatarBox.Paint += (s, e) =>
             {
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                using (SolidBrush brush = new SolidBrush(avatarBg))
+                using (SolidBrush brush = new SolidBrush(softBg))
                 {
-                    e.Graphics.FillEllipse(brush, 0, 0, 44, 44);
+                    e.Graphics.FillEllipse(brush, 0, 0, 41, 41);
                 }
-
                 string initial = string.IsNullOrEmpty(review.ClientName) ? "?" : review.ClientName.Substring(0, 1).ToUpper();
-                using (Font font = new Font("Segoe UI", 16, FontStyle.Bold))
-                {
-                    TextRenderer.DrawText(e.Graphics, initial, font, new Rectangle(0, 0, 45, 45), Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-                }
+                TextRenderer.DrawText(e.Graphics, initial, Theme.FontH2(13f), new Rectangle(0, 0, 42, 42), accent,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             };
 
             Label lblName = new Label
             {
                 Text = review.ClientName,
-                Font = new Font("Segoe UI", 13, FontStyle.Bold),
-                ForeColor = Color.FromArgb(30, 50, 70),
-                Location = new Point(78, 16),
+                Font = Theme.FontH2(11.5f),
+                ForeColor = Theme.TextPrimary,
+                Location = new Point(72, 16),
                 AutoSize = true
             };
 
-            string stars = new string('★', review.Rating) + new string('☆', 5 - review.Rating);
-            Label lblStars = new Label
+            int clampedRating = Math.Max(0, Math.Min(5, review.Rating));
+            string stars = new string('★', clampedRating) + new string('☆', 5 - clampedRating);
+            PillBadge ratingBadge = new PillBadge
             {
-                Text = $"{stars} ({review.Rating}/5)",
-                Font = new Font("Segoe UI", 11, FontStyle.Bold),
-                ForeColor = review.Rating >= 4 ? Color.FromArgb(40, 140, 60) : (review.Rating == 3 ? Color.FromArgb(160, 120, 0) : Color.FromArgb(190, 40, 40)),
-                Location = new Point(260, 17),
-                AutoSize = true
+                Text = $"{stars}  {review.Rating}/5",
+                PillBackColor = softBg,
+                PillForeColor = accent,
+                Location = new Point(72, 42),
+                Size = new Size(122, 22)
             };
 
             Label lblDate = new Label
             {
                 Text = review.CreatedAt.ToString("dd.MM.yyyy HH:mm"),
-                Font = new Font("Segoe UI", 9, FontStyle.Regular),
-                ForeColor = Color.Gray,
-                Location = new Point(700, 18),
-                AutoSize = true
+                Font = Theme.FontSmall(8.5f),
+                ForeColor = Theme.TextMuted,
+                Location = new Point(cardW - 180, 18),
+                Size = new Size(160, 18),
+                TextAlign = ContentAlignment.MiddleRight,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
             };
 
-            string noCommentText = isUk ? "Без коментаря" : "No comment";
             Label lblComment = new Label
             {
-                Text = string.IsNullOrWhiteSpace(review.Comment) ? noCommentText : $"\"{review.Comment}\"",
-                Font = new Font("Segoe UI", 11, FontStyle.Italic),
-                ForeColor = Color.FromArgb(50, 60, 70),
-                Location = new Point(78, 56),
-                Size = new Size(760, 40)
+                Text = commentText,
+                Font = Theme.FontBody(10f),
+                ForeColor = Theme.TextSecondary,
+                Location = new Point(72, 72),
+                Size = new Size(cardW - 96, textSize.Height + 8),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
             };
 
             card.Controls.Add(avatarBox);
             card.Controls.Add(lblName);
-            card.Controls.Add(lblStars);
+            card.Controls.Add(ratingBadge);
             card.Controls.Add(lblDate);
             card.Controls.Add(lblComment);
 
             return card;
         }
 
-        private void ReviewsForm_Load(object sender, EventArgs e)
-        {
-
-        }
+        private void ReviewsForm_Load(object sender, EventArgs e) { }
     }
 }

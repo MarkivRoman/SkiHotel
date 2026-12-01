@@ -140,6 +140,10 @@
     <Compile Include="Services\EquipmentService.cs" />
     <Compile Include="Services\OrderService.cs" />
     <Compile Include="Services\ReviewService.cs" />
+    <Compile Include="UI\ModernControls.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="UI\Theme.cs" />
     <EmbeddedResource Include="Forms\BotChatForm.resx">
       <DependentUpon>BotChatForm.cs</DependentUpon>
     </EmbeddedResource>

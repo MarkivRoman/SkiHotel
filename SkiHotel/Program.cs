@@ -8,7 +8,6 @@ namespace SkiHotel
         [STAThread]
         static void Main()
         {
-            // Гарантовано створюємо БД та всі таблиці до запуску бота і форм
             Database.InitializeDatabase();
 
             TelegramBotHandler.StartBot();

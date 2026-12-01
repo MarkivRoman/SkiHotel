@@ -6,76 +6,147 @@ using System.Linq;
 using System.Windows.Forms;
 using SkiHotel.Models;
 using SkiHotel.Services;
+using SkiHotel.UI;
 
 namespace SkiHotel.Forms
 {
     public partial class ClientsForm : Form
     {
-        private TabControl tabControl = new TabControl();
+        private RoundedPanel toolbarCard;
+        private ModernButton btnTabActive;
+        private ModernButton btnTabIncoming;
+        private ModernButton btnTabCheckedOut;
+        private ModernInputBox txtSearch;
+        private Label lblCapacity;
+        private ModernProgressBar pbCapacity;
 
-        private TabPage tabActive = new TabPage("Active Bookings");
-        private TabPage tabIncoming = new TabPage("Incoming Requests (Waiting for Payment)");
+        private FlowLayoutPanel panelCardsContainer;
 
-        private FlowLayoutPanel panelActiveContainer = new FlowLayoutPanel();
-        private FlowLayoutPanel panelIncomingContainer = new FlowLayoutPanel();
-
-        private Label title = new Label();
-        private Label lblCapacity = new Label();
-        private const int MaxCapacity = 20;
+        private List<Order> allOrders = new List<Order>();
+        private string currentTab = "ACTIVE";
+        private const int MaxCapacity = OrderService.MaxCapacity;
 
         public ClientsForm()
         {
-            Text = "Booking Management — SKI HOTEL";
-            StartPosition = FormStartPosition.CenterScreen;
-            WindowState = FormWindowState.Maximized;
-            MinimumSize = new Size(1000, 650);
-            BackColor = Color.FromArgb(240, 245, 250);
-            Font = new Font("Segoe UI", 10);
-
-            Panel topPanel = new Panel
-            {
-                Dock = DockStyle.Top,
-                Height = 75,
-                BackColor = Color.White,
-                Padding = new Padding(25, 0, 25, 0)
-            };
-
-            title = new Label
-            {
-                Text = "Client and Booking Management Panel",
-                Font = new Font("Segoe UI", 16, FontStyle.Bold),
-                ForeColor = Color.FromArgb(30, 60, 90),
-                Location = new Point(25, 20),
-                AutoSize = true
-            };
-
-            lblCapacity.Location = new Point(650, 24);
-            lblCapacity.Font = new Font("Segoe UI", 12, FontStyle.Bold);
-            lblCapacity.ForeColor = Color.FromArgb(30, 100, 70);
-            lblCapacity.AutoSize = true;
-
-            topPanel.Controls.Add(title);
-            topPanel.Controls.Add(lblCapacity);
-
-            tabControl.Dock = DockStyle.Fill;
-            tabControl.Font = new Font("Segoe UI", 11, FontStyle.Bold);
-
-            SetupContainer(panelActiveContainer);
-            SetupContainer(panelIncomingContainer);
-
-            tabActive.Controls.Add(panelActiveContainer);
-            tabIncoming.Controls.Add(panelIncomingContainer);
-
-            tabControl.Controls.Add(tabActive);
-            tabControl.Controls.Add(tabIncoming);
-
-            Controls.Add(tabControl);
-            Controls.Add(topPanel);
-
+            InitializeComponent();
+            Theme.EnableDoubleBuffer(this);
+            SetupUI();
             LocalizationManager.LanguageChanged += ApplyLanguage;
             this.FormClosed += (s, e) => LocalizationManager.LanguageChanged -= ApplyLanguage;
-
+            LoadData();
             ApplyLanguage();
+        }
+
+        private void SetupUI()
+        {
+            BackColor = Theme.BgCanvas;
+            Font = Theme.FontBody(10f);
+
+            toolbarCard = new RoundedPanel
+            {
+                Dock = DockStyle.Top,
+                Size = new Size(920, 112),
+                FillColor = Theme.BgCard,
+                BorderColor = Theme.Border,
+                BorderRadius = 0,
+                Padding = new Padding(26, 16, 26, 14)
+            };
+
+            btnTabActive = new ModernButton
+            {
+                Location = new Point(26, 16),
+                Size = new Size(185, 38),
+                Variant = ButtonVariant.Primary,
+                BorderRadius = 9,
+                Font = Theme.FontSmallBold(9f)
+            };
+            btnTabActive.Click += (s, e) =>
+            {
+                currentTab = "ACTIVE";
+                UpdateTabStyles();
+                RenderCards();
+            };
+
+            btnTabIncoming = new ModernButton
+            {
+                Location = new Point(219, 16),
+                Size = new Size(195, 38),
+                Variant = ButtonVariant.Secondary,
+                BorderRadius = 9,
+                Font = Theme.FontSmallBold(9f)
+            };
+            btnTabIncoming.Click += (s, e) =>
+            {
+                currentTab = "INCOMING";
+                UpdateTabStyles();
+                RenderCards();
+            };
+
+            btnTabCheckedOut = new ModernButton
+            {
+                Location = new Point(422, 16),
+                Size = new Size(160, 38),
+                Variant = ButtonVariant.Secondary,
+                BorderRadius = 9,
+                Font = Theme.FontSmallBold(9f)
+            };
+            btnTabCheckedOut.Click += (s, e) =>
+            {
+                currentTab = "CHECKEDOUT";
+                UpdateTabStyles();
+                RenderCards();
+            };
+
+            txtSearch = new ModernInputBox
+            {
+                Location = new Point(594, 16),
+                Size = new Size(toolbarCard.Width - 620, 38),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                Placeholder = "Search by name, phone, email, #ID..."
+            };
+            txtSearch.InputTextChanged += (s, e) => RenderCards();
+
+            lblCapacity = new Label
+            {
+                Location = new Point(26, 68),
+                AutoSize = true,
+                Font = Theme.FontSmallBold(9.5f),
+                ForeColor = Theme.TextSecondary,
+                Text = "Free spots: 20 of 20"
+            };
+
+            pbCapacity = new ModernProgressBar
+            {
+                Location = new Point(470, 72),
+                Size = new Size(220, 10),
+                Maximum = MaxCapacity,
+                Value = 0,
+                FillColor = Theme.Success
+            };
+
+            toolbarCard.Controls.Add(btnTabActive);
+            toolbarCard.Controls.Add(btnTabIncoming);
+            toolbarCard.Controls.Add(btnTabCheckedOut);
+            toolbarCard.Controls.Add(txtSearch);
+            toolbarCard.Controls.Add(lblCapacity);
+            toolbarCard.Controls.Add(pbCapacity);
+
+            panelCardsContainer = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                AutoScroll = true,
+                FlowDirection = FlowDirection.TopDown,
+                WrapContents = false,
+                BackColor = Theme.BgCanvas,
+                Padding = new Padding(26, 18, 26, 24)
+            };
+            Theme.EnableDoubleBuffer(panelCardsContainer);
+            panelCardsContainer.Resize += (s, e) => ResizeCards();
+
+            Controls.Add(panelCardsContainer);
+            Controls.Add(toolbarCard);
+            toolbarCard.SendToBack();
+            panelCardsContainer.BringToFront();
         }
 
         private void ApplyLanguage()
@@ -83,213 +154,388 @@ namespace SkiHotel.Forms
             bool isUk = LocalizationManager.AppLanguage == "uk";
 
             Text = isUk ? "Управління бронюваннями — SKI HOTEL" : "Booking Management — SKI HOTEL";
-            title.Text = isUk ? "Панель управління клієнтами та бронюваннями" : "Client and Booking Management Panel";
-            tabActive.Text = isUk ? "Активні бронювання" : "Active Bookings";
-            tabIncoming.Text = isUk ? "Вхідні заявки (Очікують оплати)" : "Incoming Requests (Waiting for Payment)";
+            txtSearch.Placeholder = isUk
+                ? "Пошук за ім'ям, телефоном, email або #ID"
+                : "Search by name, phone, email, or #ID";
 
-            LoadData();
-        }
-
-        private void SetupContainer(FlowLayoutPanel panel)
-        {
-            panel.Dock = DockStyle.Fill;
-            panel.AutoScroll = true;
-            panel.BackColor = Color.FromArgb(240, 245, 250);
-            panel.Padding = new Padding(20);
+            UpdateCountersAndTabs();
+            RenderCards();
         }
 
         private void LoadData()
         {
-            bool isUk = LocalizationManager.AppLanguage == "uk";
-            var allOrders = OrderService.GetAllOrders();
-
-            var activeOrders = allOrders.Where(o => o.Status == "Booked" || o.Status == "Заброньовано" || string.IsNullOrEmpty(o.Status)).ToList();
-            var incomingOrders = allOrders.Where(o => o.Status == "Incoming" || o.Status == "Waiting for Payment" || o.Status == "Вхідні" || o.Status == "Очікує оплати").ToList();
-
-            int activeCount = activeOrders.Count;
-            int freeSpots = Math.Max(0, MaxCapacity - activeCount);
-            lblCapacity.Text = isUk
-                ? $"Вільних місць: {freeSpots} з {MaxCapacity} (Зайнято: {activeCount})"
-                : $"Free spots: {freeSpots} of {MaxCapacity} (Occupied: {activeCount})";
-
-            FillContainer(panelActiveContainer, activeOrders, true);
-            FillContainer(panelIncomingContainer, incomingOrders, false);
+            allOrders = OrderService.GetAllOrders();
+            UpdateCountersAndTabs();
+            RenderCards();
         }
 
-        private void FillContainer(FlowLayoutPanel panel, List<Order> orders, bool isActiveTab)
+        private bool IsActiveOrder(Order o)
+        {
+            return OrderService.IsActiveBooking(o);
+        }
+
+        private bool IsIncomingOrder(Order o)
+        {
+            return !o.ActualCheckOutAt.HasValue &&
+                   o.Status != "CheckedOut" &&
+                   (o.Status == "Incoming" || o.Status == "Waiting for Payment" || o.Status == "Вхідні" || o.Status == "Очікує оплати");
+        }
+
+        private bool IsCheckedOutOrder(Order o)
+        {
+            return o.Status == "CheckedOut" || o.ActualCheckOutAt.HasValue;
+        }
+
+        private void UpdateCountersAndTabs()
         {
             bool isUk = LocalizationManager.AppLanguage == "uk";
-            panel.Controls.Clear();
+            int activeCount = allOrders.Count(IsActiveOrder);
+            int incomingCount = allOrders.Count(IsIncomingOrder);
+            int checkedOutCount = allOrders.Count(IsCheckedOutOrder);
+            int occupiedToday = OrderService.GetOccupiedSpotsForDate(DateTime.Today);
+            int freeToday = Math.Max(0, MaxCapacity - occupiedToday);
 
-            if (orders == null || orders.Count == 0)
+            btnTabActive.Text = isUk ? $"Активні ({activeCount})" : $"Active ({activeCount})";
+            btnTabIncoming.Text = isUk ? $"Вхідні заявки ({incomingCount})" : $"Incoming ({incomingCount})";
+            btnTabCheckedOut.Text = isUk ? $"Виселені ({checkedOutCount})" : $"Checked Out ({checkedOutCount})";
+
+            lblCapacity.Text = isUk
+                ? $"Зайнятість ({DateTime.Today:dd.MM.yyyy}): {occupiedToday} з {MaxCapacity} | Вільних: {freeToday} | Заселення з {OrderService.GuaranteedCheckInHour:00}:00"
+                : $"Occupancy ({DateTime.Today:dd.MM.yyyy}): {occupiedToday} of {MaxCapacity} | Free: {freeToday} | Check-in {OrderService.GuaranteedCheckInHour:00}:00";
+
+            pbCapacity.Value = Math.Min(MaxCapacity, occupiedToday);
+            pbCapacity.FillColor = occupiedToday >= 18 ? Theme.Danger : (occupiedToday >= 14 ? Theme.Warning : Theme.Success);
+
+            UpdateTabStyles();
+        }
+
+        private void UpdateTabStyles()
+        {
+            btnTabActive.Variant = currentTab == "ACTIVE" ? ButtonVariant.Primary : ButtonVariant.Secondary;
+            btnTabIncoming.Variant = currentTab == "INCOMING" ? ButtonVariant.Primary : ButtonVariant.Secondary;
+            btnTabCheckedOut.Variant = currentTab == "CHECKEDOUT" ? ButtonVariant.Primary : ButtonVariant.Secondary;
+        }
+
+        private void RenderCards()
+        {
+            bool isUk = LocalizationManager.AppLanguage == "uk";
+            string q = (txtSearch.Text ?? "").Trim().ToLower();
+
+            IEnumerable<Order> baseList;
+            if (currentTab == "INCOMING") baseList = allOrders.Where(IsIncomingOrder);
+            else if (currentTab == "CHECKEDOUT") baseList = allOrders.Where(IsCheckedOutOrder);
+            else baseList = allOrders.Where(IsActiveOrder);
+
+            if (!string.IsNullOrEmpty(q))
+            {
+                baseList = baseList.Where(o =>
+                    ("#" + o.Id).Contains(q) ||
+                    (o.ClientName ?? "").ToLower().Contains(q) ||
+                    (o.Phone ?? "").ToLower().Contains(q) ||
+                    (o.Email ?? "").ToLower().Contains(q)
+                );
+            }
+
+            var orders = baseList.OrderByDescending(o => o.Id).ToList();
+
+            panelCardsContainer.SuspendLayout();
+            panelCardsContainer.Controls.Clear();
+
+            if (orders.Count == 0)
             {
                 Label lblEmpty = new Label
                 {
-                    Text = isUk ? "Список порожній." : "List is empty.",
-                    Font = new Font("Segoe UI", 13, FontStyle.Italic),
-                    ForeColor = Color.Gray,
+                    Text = isUk ? "Записів не знайдено." : "No records found.",
+                    Font = Theme.FontBody(11f),
+                    ForeColor = Theme.TextMuted,
                     AutoSize = true,
-                    Location = new Point(30, 30)
+                    Padding = new Padding(8, 20, 8, 8)
                 };
-                panel.Controls.Add(lblEmpty);
+                panelCardsContainer.Controls.Add(lblEmpty);
+                panelCardsContainer.ResumeLayout();
                 return;
             }
 
             foreach (var order in orders)
             {
-                panel.Controls.Add(CreateOrderCard(order, isActiveTab));
+                panelCardsContainer.Controls.Add(CreateOrderCard(order));
+            }
+            ResizeCards();
+            panelCardsContainer.ResumeLayout();
+        }
+
+        private void ResizeCards()
+        {
+            int w = Math.Max(780, panelCardsContainer.ClientSize.Width - 54);
+            foreach (Control c in panelCardsContainer.Controls)
+            {
+                if (c is RoundedPanel)
+                {
+                    c.Width = w;
+                }
             }
         }
 
-        private string TranslateYesNo(string value, bool isUk)
-        {
-            if (!isUk) return value;
-            if (value == "Yes") return "Так";
-            if (value == "No") return "Ні";
-            return value;
-        }
-
-        private Panel CreateOrderCard(Order order, bool isActiveTab)
+        private RoundedPanel CreateOrderCard(Order order)
         {
             bool isUk = LocalizationManager.AppLanguage == "uk";
+            int cardW = Math.Max(780, panelCardsContainer.ClientSize.Width - 54);
+            bool isIncomingTab = currentTab == "INCOMING";
+            bool isCheckedOutTab = currentTab == "CHECKEDOUT";
 
-            Panel card = new Panel
-            {
-                Width = 900,
-                Height = 150,
-                BackColor = Color.White,
-                Margin = new Padding(0, 0, 0, 15)
-            };
+            Color accentColor = isIncomingTab ? Theme.Warning : (isCheckedOutTab ? Theme.TextMuted : Theme.Success);
 
-            card.Paint += (s, e) =>
+            RoundedPanel card = new RoundedPanel
             {
-                using (Pen pen = new Pen(Color.FromArgb(210, 220, 230), 1.5f))
-                {
-                    e.Graphics.DrawRectangle(pen, 0, 0, card.Width - 1, card.Height - 1);
-                }
+                Size = new Size(cardW, 172),
+                FillColor = Theme.BgCard,
+                BorderColor = Theme.Border,
+                BorderRadius = 12,
+                Margin = new Padding(0, 0, 0, 12),
+                TopAccentColor = accentColor,
+                TopAccentHeight = 3
             };
 
             PictureBox avatarBox = new PictureBox
             {
-                Size = new Size(50, 50),
-                Location = new Point(20, 20),
+                Size = new Size(46, 46),
+                Location = new Point(18, 20),
                 BackColor = Color.Transparent
             };
-
             avatarBox.Paint += (s, e) =>
             {
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                using (SolidBrush brush = new SolidBrush(Color.FromArgb(30, 60, 90)))
+                Color avBg = isIncomingTab ? Theme.WarningSoft : (isCheckedOutTab ? Theme.BgSubtle : Theme.PrimarySoft);
+                Color avFg = isIncomingTab ? Theme.Warning : (isCheckedOutTab ? Theme.TextSecondary : Theme.Primary);
+                using (SolidBrush brush = new SolidBrush(avBg))
                 {
-                    e.Graphics.FillEllipse(brush, 0, 0, 49, 49);
+                    e.Graphics.FillEllipse(brush, 0, 0, 45, 45);
                 }
-
                 string initial = string.IsNullOrEmpty(order.ClientName) ? "?" : order.ClientName.Substring(0, 1).ToUpper();
-                using (Font font = new Font("Segoe UI", 18, FontStyle.Bold))
-                {
-                    TextRenderer.DrawText(e.Graphics, initial, font, new Rectangle(0, 0, 50, 50), Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-                }
+                TextRenderer.DrawText(e.Graphics, initial, Theme.FontH2(14f), new Rectangle(0, 0, 46, 46), avFg,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            };
+
+            Label lblOrderId = new Label
+            {
+                Text = $"#{order.Id}",
+                Font = Theme.FontSmallBold(9f),
+                ForeColor = Theme.Primary,
+                Location = new Point(76, 18),
+                AutoSize = true
             };
 
             Label lblName = new Label
             {
                 Text = order.ClientName,
-                Font = new Font("Segoe UI", 14, FontStyle.Bold),
-                ForeColor = Color.FromArgb(30, 50, 70),
-                Location = new Point(85, 15),
-                AutoSize = true
+                Font = Theme.FontH2(12.5f),
+                ForeColor = Theme.TextPrimary,
+                Location = new Point(120, 15),
+                Size = new Size(340, 24),
+                AutoEllipsis = true
             };
+
+            DateTime checkIn = OrderService.GetEffectiveCheckInDate(order);
+            DateTime checkOut = OrderService.GetEffectiveCheckOutDate(order);
+            string checkInTime = string.IsNullOrWhiteSpace(order.GuaranteedCheckInTime)
+                ? $"{OrderService.GuaranteedCheckInHour:00}:00"
+                : order.GuaranteedCheckInTime;
+            string cur = isUk ? "грн" : "UAH";
 
             Label lblContacts = new Label
             {
                 Text = isUk
-                    ? $"Телефон: {order.Phone}  |  Email: {order.Email}"
-                    : $"Phone: {order.Phone}  |  Email: {order.Email}",
-                Font = new Font("Segoe UI", 10, FontStyle.Regular),
-                ForeColor = Color.FromArgb(100, 110, 120),
-                Location = new Point(87, 45),
-                AutoSize = true
+                    ? $"📞 {order.Phone}  •  ✉ {order.Email}  •  План: {checkIn:dd.MM.yyyy} (з {checkInTime}) → {checkOut:dd.MM.yyyy HH:mm}"
+                    : $"📞 {order.Phone}  •  ✉ {order.Email}  •  Planned: {checkIn:dd.MM.yyyy} (from {checkInTime}) → {checkOut:dd.MM.yyyy HH:mm}",
+                Font = Theme.FontSmall(9f),
+                ForeColor = Theme.TextSecondary,
+                Location = new Point(76, 43),
+                Size = new Size(cardW - 280, 20),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                AutoEllipsis = true
             };
 
-            string equipText = TranslateYesNo(order.HasEquipment, isUk);
-            string hotelText = TranslateYesNo(order.HotelRoom, isUk);
-            string details = isUk
-                ? $"Скі-пас: {order.Days} дн. | Власне спорядження: {equipText} | Готель: {hotelText} | Вартість: {order.TotalPrice} грн"
-                : $"Pass: {order.Days} days | Equipment: {order.HasEquipment} | Hotel: {order.HotelRoom} | Cost: {order.Cost}";
-
-            Label lblDetails = new Label
+            string actualStayText;
+            Color actualStayColor;
+            if (order.ActualCheckOutAt.HasValue)
             {
-                Text = details,
-                Font = new Font("Segoe UI", 10, FontStyle.Regular),
-                ForeColor = Color.FromArgb(50, 60, 70),
-                Location = new Point(87, 75),
-                AutoSize = true
+                string inPart = order.ActualCheckInAt.HasValue
+                    ? order.ActualCheckInAt.Value.ToString("dd.MM.yyyy HH:mm")
+                    : (isUk ? "не вказано" : "not set");
+                actualStayText = isUk
+                    ? $"Заселився: {inPart}  |  Виселився: {order.ActualCheckOutAt.Value:dd.MM.yyyy HH:mm}"
+                    : $"Checked in: {inPart}  |  Checked out: {order.ActualCheckOutAt.Value:dd.MM.yyyy HH:mm}";
+                actualStayColor = Theme.TextSecondary;
+            }
+            else if (order.ActualCheckInAt.HasValue)
+            {
+                actualStayText = isUk
+                    ? $"Заселився фактично: {order.ActualCheckInAt.Value:dd.MM.yyyy HH:mm} (проживає)"
+                    : $"Checked in: {order.ActualCheckInAt.Value:dd.MM.yyyy HH:mm} (currently staying)";
+                actualStayColor = Theme.Success;
+            }
+            else
+            {
+                actualStayText = isUk
+                    ? "Фактичне заселення та виселення ще не зафіксовані"
+                    : "Actual check-in / check-out not recorded yet";
+                actualStayColor = Theme.TextMuted;
+            }
+
+            Label lblActualStay = new Label
+            {
+                Text = actualStayText,
+                Font = Theme.FontSmallBold(8.5f),
+                ForeColor = actualStayColor,
+                Location = new Point(76, 65),
+                Size = new Size(cardW - 360, 18),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                AutoEllipsis = true
             };
+
+            bool ownEq = order.HasEquipment == "Yes" || order.HasEquipment == "Так";
+            bool hasHotel = order.HotelRoom == "Yes" || order.HotelRoom == "Так";
+
+            string equipSummary = ownEq
+                ? (isUk ? "Власне спорядження" : "Own equipment")
+                : (isUk
+                    ? $"Прокат: {order.Skis}, {order.Boots}, {order.Poles}"
+                    : $"Rental: {order.Skis}, {order.Boots}, {order.Poles}");
+
+            FlowLayoutPanel pillsRow = new FlowLayoutPanel
+            {
+                Location = new Point(74, 90),
+                Size = new Size(cardW - 440, 62),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                BackColor = Theme.BgCard
+            };
+
+            pillsRow.Controls.Add(MakeServicePill($"📅 {order.SkiPassDays} {(isUk ? "дн." : "d.")}", Theme.PrimarySoft, Theme.Primary));
+            if (order.IsAdvanceBooking && order.PrepaymentAmount > 0)
+            {
+                pillsRow.Controls.Add(MakeServicePill(
+                    isUk ? $"Передплата 50%: {order.PrepaymentAmount:N0} {cur}" : $"Prepayment 50%: {order.PrepaymentAmount:N0} {cur}",
+                    Theme.WarningSoft, Theme.Warning));
+            }
+            pillsRow.Controls.Add(MakeServicePill(
+                hasHotel ? (isUk ? "🏨 Готель" : "🏨 Hotel") : (isUk ? "Без готелю" : "No Hotel"),
+                hasHotel ? Theme.SuccessSoft : Theme.BgSubtle,
+                hasHotel ? Theme.Success : Theme.TextSecondary));
+            if (order.Breakfast)
+                pillsRow.Controls.Add(MakeServicePill(isUk ? "🍳 Сніданок" : "🍳 Breakfast", Theme.WarningSoft, Theme.Warning));
+            if (order.Sauna)
+                pillsRow.Controls.Add(MakeServicePill(isUk ? "🔥 Сауна" : "🔥 Sauna", Theme.DangerSoft, Theme.Danger));
+            pillsRow.Controls.Add(MakeServicePill("🎿 " + equipSummary, Theme.BgSubtle, Theme.TextSecondary, 210));
 
             Label lblDate = new Label
             {
-                Text = isUk
-                    ? $"Створено: {order.CreatedAt:dd.MM.yyyy HH:mm}"
-                    : $"Requested at: {order.CreatedAt:dd.MM.yyyy HH:mm}",
-                Font = new Font("Segoe UI", 9, FontStyle.Italic),
-                ForeColor = Color.Gray,
-                Location = new Point(650, 18),
-                AutoSize = true
+                Text = order.CreatedAt.ToString("dd.MM.yyyy HH:mm"),
+                Font = Theme.FontSmall(8.5f),
+                ForeColor = Theme.TextMuted,
+                Location = new Point(cardW - 180, 16),
+                Size = new Size(160, 18),
+                TextAlign = ContentAlignment.MiddleRight,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
             };
 
-            if (!isActiveTab)
+            Label lblPrice = new Label
             {
-                Button btnApprove = new Button
+                Text = $"{order.TotalPrice:N0} {cur}",
+                Font = Theme.FontH1(14f),
+                ForeColor = Theme.TextPrimary,
+                Location = new Point(cardW - 190, 38),
+                Size = new Size(170, 28),
+                TextAlign = ContentAlignment.MiddleRight,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
+            };
+
+            if (isIncomingTab)
+            {
+                ModernButton btnApprove = new ModernButton
                 {
-                    Text = isUk ? "Підтвердити" : "Approve",
-                    Location = new Point(635, 105),
-                    Size = new Size(130, 32),
-                    BackColor = Color.FromArgb(40, 140, 60),
-                    ForeColor = Color.White,
-                    FlatStyle = FlatStyle.Flat,
-                    Cursor = Cursors.Hand
+                    Text = isUk ? "✓ Підтвердити" : "✓ Approve",
+                    Location = new Point(cardW - 266, 114),
+                    Size = new Size(132, 36),
+                    Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                    Variant = ButtonVariant.Success
                 };
-                btnApprove.FlatAppearance.BorderSize = 0;
                 btnApprove.Click += (s, e) =>
                 {
-                    int currentActive = OrderService.GetAllOrders().Where(o => o.Status == "Booked" || o.Status == "Заброньовано" || string.IsNullOrEmpty(o.Status)).Count();
-                    if (currentActive >= MaxCapacity)
+                    int freeOnRange = OrderService.GetFreeSpotsForRange(checkIn, order.SkiPassDays, order.Id);
+                    if (freeOnRange <= 0)
                     {
                         MessageBox.Show(
-                            isUk ? "Досягнуто ліміт у 20 вільних місць! Неможливо підтвердити нове бронювання." : "The limit of 20 free spots has been reached! Cannot approve new booking.",
-                            isUk ? "Ліміт місць" : "Capacity Limit",
+                            isUk
+                                ? $"Досягнуто встановлений ліміт місткості (20 місць) на період {checkIn:dd.MM.yyyy} - {checkOut:dd.MM.yyyy}. Підтвердження неможливе."
+                                : $"Maximum capacity (20 spots) has been reached for {checkIn:dd.MM.yyyy} - {checkOut:dd.MM.yyyy}. Approval cannot be completed.",
+                            isUk ? "Обмеження місткості" : "Capacity Limit",
                             MessageBoxButtons.OK,
                             MessageBoxIcon.Warning
                         );
                         return;
                     }
-
                     OrderService.UpdateOrderStatus(order.Id, "Booked");
                     LoadData();
                 };
                 card.Controls.Add(btnApprove);
             }
-
-            string deleteBtnText = isActiveTab
-                ? (isUk ? "Видалити" : "Delete")
-                : (isUk ? "Відхилити" : "Reject");
-
-            Button btnDelete = new Button
+            else if (!isCheckedOutTab)
             {
-                Text = deleteBtnText,
-                Location = new Point(775, 105),
-                Size = new Size(110, 32),
-                BackColor = Color.FromArgb(200, 50, 50),
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat,
-                Cursor = Cursors.Hand
+                ModernButton btnCheckIn = new ModernButton
+                {
+                    Text = order.ActualCheckInAt.HasValue
+                        ? (isUk ? "Час заїзду" : "Edit Check-In")
+                        : (isUk ? "Заселити" : "Check In"),
+                    Location = new Point(cardW - 368, 114),
+                    Size = new Size(114, 36),
+                    Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                    Variant = order.ActualCheckInAt.HasValue ? ButtonVariant.Secondary : ButtonVariant.Primary,
+                    Font = Theme.FontSmallBold(9f)
+                };
+                btnCheckIn.Click += (s, e) => OpenManualStayDialog(order, "CHECKIN");
+
+                ModernButton btnCheckOut = new ModernButton
+                {
+                    Text = isUk ? "Виселити" : "Check Out",
+                    Location = new Point(cardW - 246, 114),
+                    Size = new Size(112, 36),
+                    Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                    Variant = ButtonVariant.Warning,
+                    Font = Theme.FontSmallBold(9f)
+                };
+                btnCheckOut.Click += (s, e) => OpenManualStayDialog(order, "CHECKOUT");
+
+                card.Controls.Add(btnCheckIn);
+                card.Controls.Add(btnCheckOut);
+            }
+            else
+            {
+                ModernButton btnEditTimes = new ModernButton
+                {
+                    Text = isUk ? "Редагувати час" : "Edit Times",
+                    Location = new Point(cardW - 266, 114),
+                    Size = new Size(132, 36),
+                    Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                    Variant = ButtonVariant.Secondary,
+                    Font = Theme.FontSmallBold(9f)
+                };
+                btnEditTimes.Click += (s, e) => OpenManualStayDialog(order, "BOTH");
+                card.Controls.Add(btnEditTimes);
+            }
+
+            ModernButton btnDelete = new ModernButton
+            {
+                Text = isIncomingTab ? (isUk ? "Відхилити" : "Reject") : (isUk ? "Видалити" : "Delete"),
+                Location = new Point(cardW - 124, 114),
+                Size = new Size(106, 36),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                Variant = ButtonVariant.Danger
             };
-            btnDelete.FlatAppearance.BorderSize = 0;
             btnDelete.Click += (s, e) =>
             {
                 string question = isUk
-                    ? $"Ви впевнені, що хочете {(isActiveTab ? "видалити" : "відхилити")} замовлення клієнта {order.ClientName}?"
-                    : $"Are you sure you want to {(isActiveTab ? "delete" : "reject")} the order for client {order.ClientName}?";
+                    ? $"Ви впевнені, що хочете {(isIncomingTab ? "відхилити" : "видалити")} замовлення #{order.Id} ({order.ClientName})?"
+                    : $"Are you sure you want to {(isIncomingTab ? "reject" : "delete")} order #{order.Id} ({order.ClientName})?";
 
                 var result = MessageBox.Show(
                     question,
@@ -305,18 +551,214 @@ namespace SkiHotel.Forms
             };
 
             card.Controls.Add(avatarBox);
+            card.Controls.Add(lblOrderId);
             card.Controls.Add(lblName);
             card.Controls.Add(lblContacts);
-            card.Controls.Add(lblDetails);
+            card.Controls.Add(lblActualStay);
+            card.Controls.Add(pillsRow);
             card.Controls.Add(lblDate);
+            card.Controls.Add(lblPrice);
             card.Controls.Add(btnDelete);
 
             return card;
         }
 
-        private void ClientsForm_Load(object sender, EventArgs e)
+        private void OpenManualStayDialog(Order order, string mode)
         {
+            bool isUk = LocalizationManager.AppLanguage == "uk";
 
+            string titleText;
+            if (mode == "CHECKIN")
+                titleText = isUk ? $"Заселення клієнта — Замовлення #{order.Id}" : $"Client Check-In — Order #{order.Id}";
+            else if (mode == "CHECKOUT")
+                titleText = isUk ? $"Виселення клієнта — Замовлення #{order.Id}" : $"Client Check-Out — Order #{order.Id}";
+            else
+                titleText = isUk ? $"Фактичний час проживання — #{order.Id}" : $"Actual Stay Times — #{order.Id}";
+
+            Form dlg = new Form
+            {
+                Width = 460,
+                Height = mode == "BOTH" ? 320 : 250,
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                StartPosition = FormStartPosition.CenterParent,
+                MaximizeBox = false,
+                MinimizeBox = false,
+                Text = titleText,
+                BackColor = Theme.BgCanvas
+            };
+
+            Label lblClient = new Label
+            {
+                Text = $"{order.ClientName} ({order.Phone})",
+                Font = Theme.FontH2(11f),
+                ForeColor = Theme.TextPrimary,
+                Location = new Point(22, 18),
+                Size = new Size(400, 24),
+                AutoEllipsis = true
+            };
+            dlg.Controls.Add(lblClient);
+
+            DateTimePicker dtpIn = null;
+            DateTimePicker dtpOut = null;
+
+            if (mode == "CHECKIN" || mode == "BOTH")
+            {
+                Label lblIn = new Label
+                {
+                    Text = isUk ? "Дата та час заселення (ДД.ММ.РРРР ГГ:ХХ):" : "Check-in date and time (DD.MM.YYYY HH:MM):",
+                    Font = Theme.FontSmallBold(9f),
+                    ForeColor = Theme.TextSecondary,
+                    Location = new Point(22, 54),
+                    AutoSize = true
+                };
+
+                dtpIn = new DateTimePicker
+                {
+                    Location = new Point(22, 78),
+                    Width = 240,
+                    Format = DateTimePickerFormat.Custom,
+                    CustomFormat = "dd.MM.yyyy HH:mm",
+                    Value = order.ActualCheckInAt ?? DateTime.Now,
+                    Font = Theme.FontBodyBold(10f)
+                };
+
+                ModernButton btnNowIn = new ModernButton
+                {
+                    Text = isUk ? "Зараз" : "Now",
+                    Location = new Point(274, 75),
+                    Size = new Size(146, 32),
+                    Variant = ButtonVariant.Secondary,
+                    Font = Theme.FontSmallBold(8.5f)
+                };
+                btnNowIn.Click += (s, e) => dtpIn.Value = DateTime.Now;
+
+                dlg.Controls.Add(lblIn);
+                dlg.Controls.Add(dtpIn);
+                dlg.Controls.Add(btnNowIn);
+            }
+
+            if (mode == "CHECKOUT" || mode == "BOTH")
+            {
+                int topOffset = mode == "BOTH" ? 124 : 54;
+
+                Label lblOut = new Label
+                {
+                    Text = isUk ? "Дата та час виселення (ДД.ММ.РРРР ГГ:ХХ):" : "Check-out date and time (DD.MM.YYYY HH:MM):",
+                    Font = Theme.FontSmallBold(9f),
+                    ForeColor = Theme.TextSecondary,
+                    Location = new Point(22, topOffset),
+                    AutoSize = true
+                };
+
+                dtpOut = new DateTimePicker
+                {
+                    Location = new Point(22, topOffset + 24),
+                    Width = 240,
+                    Format = DateTimePickerFormat.Custom,
+                    CustomFormat = "dd.MM.yyyy HH:mm",
+                    Value = order.ActualCheckOutAt ?? DateTime.Now,
+                    Font = Theme.FontBodyBold(10f)
+                };
+
+                ModernButton btnNowOut = new ModernButton
+                {
+                    Text = isUk ? "Зараз" : "Now",
+                    Location = new Point(274, topOffset + 21),
+                    Size = new Size(146, 32),
+                    Variant = ButtonVariant.Secondary,
+                    Font = Theme.FontSmallBold(8.5f)
+                };
+                btnNowOut.Click += (s, e) => dtpOut.Value = DateTime.Now;
+
+                dlg.Controls.Add(lblOut);
+                dlg.Controls.Add(dtpOut);
+                dlg.Controls.Add(btnNowOut);
+            }
+
+            int btnY = mode == "BOTH" ? 216 : 148;
+
+            ModernButton btnCancel = new ModernButton
+            {
+                Text = isUk ? "Скасувати" : "Cancel",
+                Location = new Point(160, btnY),
+                Size = new Size(120, 38),
+                Variant = ButtonVariant.Secondary
+            };
+            btnCancel.Click += (s, e) => dlg.Close();
+
+            ModernButton btnSave = new ModernButton
+            {
+                Text = isUk ? "Зберегти" : "Save",
+                Location = new Point(290, btnY),
+                Size = new Size(130, 38),
+                Variant = ButtonVariant.Success
+            };
+            btnSave.Click += (s, e) =>
+            {
+                if (mode == "CHECKIN")
+                {
+                    OrderService.SetActualCheckIn(order.Id, dtpIn.Value);
+                }
+                else if (mode == "CHECKOUT")
+                {
+                    if (order.ActualCheckInAt.HasValue && dtpOut.Value < order.ActualCheckInAt.Value)
+                    {
+                        MessageBox.Show(
+                            isUk
+                                ? "Час виселення не може бути раніше фактичного часу заселення."
+                                : "Check-out time cannot be earlier than actual check-in time.",
+                            isUk ? "Помилка часу" : "Invalid Time",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Warning
+                        );
+                        return;
+                    }
+                    OrderService.SetActualCheckOut(order.Id, dtpOut.Value);
+                }
+                else
+                {
+                    if (dtpOut.Value < dtpIn.Value)
+                    {
+                        MessageBox.Show(
+                            isUk
+                                ? "Час виселення не може бути раніше часу заселення."
+                                : "Check-out time cannot be earlier than check-in time.",
+                            isUk ? "Помилка часу" : "Invalid Time",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Warning
+                        );
+                        return;
+                    }
+                    OrderService.UpdateActualStayTimes(order.Id, dtpIn.Value, dtpOut.Value);
+                }
+
+                dlg.DialogResult = DialogResult.OK;
+                dlg.Close();
+            };
+
+            dlg.Controls.Add(btnCancel);
+            dlg.Controls.Add(btnSave);
+            dlg.AcceptButton = btnSave;
+
+            if (dlg.ShowDialog(this) == DialogResult.OK)
+            {
+                LoadData();
+            }
         }
+
+        private PillBadge MakeServicePill(string text, Color bg, Color fg, int width = 0)
+        {
+            int calcW = width > 0 ? width : Math.Max(78, TextRenderer.MeasureText(text, Theme.FontSmallBold(8.5f)).Width + 18);
+            return new PillBadge
+            {
+                Text = text,
+                PillBackColor = bg,
+                PillForeColor = fg,
+                Size = new Size(calcW, 24),
+                Margin = new Padding(0, 0, 6, 4)
+            };
+        }
+
+        private void ClientsForm_Load(object sender, EventArgs e) { }
     }
 }
