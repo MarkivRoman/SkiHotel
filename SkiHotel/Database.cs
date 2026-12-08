@@ -349,7 +349,11 @@ namespace SkiHotel
             string filePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Data", "reviews.txt");
             if (!File.Exists(filePath)) return;
 
-            string content = File.ReadAllText(filePath);
+            string content = File.ReadAllText(filePath, System.Text.Encoding.UTF8);
+            if (content.Contains("\uFFFD"))
+            {
+                content = File.ReadAllText(filePath, System.Text.Encoding.GetEncoding(1251));
+            }
             if (string.IsNullOrWhiteSpace(content)) return;
 
             string[] blocks = content.Split(new[] { "========================================" }, StringSplitOptions.RemoveEmptyEntries);

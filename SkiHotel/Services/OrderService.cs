@@ -19,7 +19,7 @@ namespace SkiHotel.Services
         }
 
         public static DateTime GetEffectiveCheckInDate(Order o)
-        {І
+        {
             if (o == null) return DateTime.Today;
             return (o.CheckInDate ?? o.CreatedAt).Date;
         }
