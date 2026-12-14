@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Рекламна листівка — SKI HOTEL</title>
+  <style>
+    :root {
+      --navy: #0F1E33;
+      --navy-light: #182C48;
+      --blue: #1D6FE8;
+      --blue-soft: #E8F2FE;
+      --canvas: #F3F6FA;
+      --white: #FFFFFF;
+      --subtle: #F8FAFC;
+      --border: #DCE4EE;
+      --text: #0F172A;
+      --text-sec: #475569;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 24px;
+      background: var(--canvas);
+      color: var(--text);
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+    }
+
+    .toolbar {
+      max-width: 960px;
+      margin: 0 auto 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--white);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 20px;
+    }
+
+    .toolbar-title {
+      font-weight: 700;
+      color: var(--navy);
+      font-size: 15px;
+    }
+
+    .btn-print {
+      background: var(--blue);
+      color: var(--white);
+      border: none;
+      border-radius: 8px;
+      padding: 9px 18px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-print:hover {
+      background: #155CC5;
+    }
+
+    .sheets {
+      max-width: 960px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 24px;
+      align-items: start;
+    }
+
+    .a5-card {
+      background: var(--white);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      aspect-ratio: 148 / 210;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 10px 28px rgba(15, 30, 51, 0.08);
+    }
+
+    .front-poster {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .back-header {
+      background: var(--navy);
+      color: var(--white);
+      padding: 18px 24px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .back-header-logo {
+      height: 54px;
+      width: auto;
+      display: block;
+      flex-shrink: 0;
+    }
+
+    .back-header .kicker {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: #93C5FD;
+      margin-bottom: 4px;
+    }
+
+    .back-header h1 {
+      margin: 0;
+      font-size: 22px;
+      letter-spacing: 0.6px;
+    }
+
+    .back-header p {
+      margin: 6px 0 0;
+      font-size: 12px;
+      color: #CBD5E1;
+    }
+
+    .back-body {
+      padding: 18px 24px 20px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .section-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--blue);
+      margin: 0 0 8px;
+    }
+
+    .price-list {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      background: var(--subtle);
+    }
+
+    .price-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 9px 14px;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+    }
+
+    .price-row:last-child {
+      border-bottom: none;
+    }
+
+    .price-name {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .price-val {
+      color: var(--navy);
+      font-weight: 700;
+    }
+
+    .features {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .feature-item {
+      background: var(--blue-soft);
+      border: 1px solid #BFDBFE;
+      border-radius: 9px;
+      padding: 9px 11px;
+      font-size: 11.5px;
+      color: var(--navy);
+    }
+
+    .feature-item strong {
+      display: block;
+      margin-bottom: 2px;
+      font-size: 12px;
+    }
+
+    .rules-box {
+      background: var(--subtle);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 14px;
+      font-size: 12px;
+      color: var(--text-sec);
+      line-height: 1.5;
+    }
+
+    .rules-box strong {
+      color: var(--text);
+    }
+
+    .cta-footer {
+      background: var(--navy-light);
+      color: var(--white);
+      border-radius: 10px;
+      padding: 13px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .cta-text strong {
+      display: block;
+      font-size: 13px;
+      margin-bottom: 2px;
+    }
+
+    .cta-text span {
+      font-size: 11.5px;
+      color: #CBD5E1;
+    }
+
+    .cta-pill {
+      background: var(--blue);
+      color: var(--white);
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 8px 14px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    @media (max-width: 820px) {
+      .sheets { grid-template-columns: 1fr; }
+      .a5-card { aspect-ratio: auto; }
+    }
+
+    @media print {
+      body { padding: 0; background: #FFFFFF; }
+      .toolbar { display: none; }
+      .sheets {
+        max-width: 100%;
+        grid-template-columns: 1fr;
+        gap: 0;
+      }
+      .a5-card {
+        border: none;
+        border-radius: 0;
+        box-shadow: none;
+        width: 148mm;
+        height: 210mm;
+        page-break-after: always;
+      }
+      @page {
+        size: A5 portrait;
+        margin: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="toolbar">
+    <div class="toolbar-title">SKI HOTEL — Рекламна листівка (формат A5, двостороння)</div>
+    <button class="btn-print" onclick="window.print()">Друкувати / Зберегти PDF (A5)</button>
+  </div>
+
+  <div class="sheets">
+
+    <article class="a5-card">
+      <img class="front-poster" src="docs/brand/flyer_poster.jpg" alt="Рекламний постер SKI HOTEL" />
+    </article>
+
+    <article class="a5-card">
+      <div class="back-header">
+        <div>
+          <div class="kicker">Гірськолижний комплекс і готель</div>
+          <h1>SKI HOTEL</h1>
+          <p>Проживання, скі-паси та прокат спорядження в одному бронюванні</p>
+        </div>
+        <img class="back-header-logo" src="docs/brand/logo_dark.png" alt="Логотип SKI HOTEL" />
+      </div>
+
+      <div class="back-body">
+        <div>
+          <h2 class="section-title">Актуальні тарифи</h2>
+          <div class="price-list">
+            <div class="price-row">
+              <span class="price-name">Скі-пас на катання</span>
+              <span class="price-val">1 000 грн / день</span>
+            </div>
+            <div class="price-row">
+              <span class="price-name">Номер у готелі</span>
+              <span class="price-val">2 500 грн / день</span>
+            </div>
+            <div class="price-row">
+              <span class="price-name">Повний комплект спорядження (прокат)</span>
+              <span class="price-val">800 грн</span>
+            </div>
+            <div class="price-row">
+              <span class="price-name">Сніданок</span>
+              <span class="price-val">300 грн / день</span>
+            </div>
+            <div class="price-row">
+              <span class="price-name">Сауна</span>
+              <span class="price-val">500 грн</span>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <h2 class="section-title">Переваги сервісу</h2>
+          <div class="features">
+            <div class="feature-item">
+              <strong>Індивідуальний підбір</strong>
+              Лижі, палиці та взуття під ваш зріст, вагу та рівень катання.
+            </div>
+            <div class="feature-item">
+              <strong>Камерний формат</strong>
+              Обмежена місткість (20 місць) для комфортного відпочинку без черг.
+            </div>
+          </div>
+        </div>
+
+        <div class="rules-box">
+          <strong>Умови бронювання та заселення:</strong><br />
+          Попереднє резервування доступне до <strong>1 року наперед</strong> із передплатою <strong>50%</strong>. Гарантований час заселення — з <strong>14:00</strong>, виїзд — до <strong>12:00</strong>.
+        </div>
+
+        <div class="cta-footer">
+          <div class="cta-text">
+            <strong>Бронюйте онлайн у Telegram</strong>
+            <span>Швидке оформлення, оплата та чат з адміністратором</span>
+          </div>
+          <span class="cta-pill">SKI HOTEL BOT</span>
+        </div>
+      </div>
+    </article>
+
+  </div>
+
+</body>
+</html>
