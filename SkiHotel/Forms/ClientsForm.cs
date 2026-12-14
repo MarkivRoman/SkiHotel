@@ -405,18 +405,38 @@ namespace SkiHotel.Forms
             FlowLayoutPanel pillsRow = new FlowLayoutPanel
             {
                 Location = new Point(74, 90),
-                Size = new Size(cardW - 440, 62),
+                Size = new Size(cardW - 510, 62),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
                 BackColor = Theme.BgCard
             };
 
             pillsRow.Controls.Add(MakeServicePill($"📅 {order.SkiPassDays} {(isUk ? "дн." : "d.")}", Theme.PrimarySoft, Theme.Primary));
-            if (order.IsAdvanceBooking && order.PrepaymentAmount > 0)
+
+            if (order.PaidOnline > 0)
             {
                 pillsRow.Controls.Add(MakeServicePill(
-                    isUk ? $"Передплата 50%: {order.PrepaymentAmount:N0} {cur}" : $"Prepayment 50%: {order.PrepaymentAmount:N0} {cur}",
-                    Theme.WarningSoft, Theme.Warning));
+                    isUk ? $"💳 Онлайн: {order.PaidOnline:N0} {cur}" : $"💳 Online: {order.PaidOnline:N0} {cur}",
+                    Theme.PrimarySoft, Theme.Primary));
             }
+            if (order.PaidCash > 0)
+            {
+                pillsRow.Controls.Add(MakeServicePill(
+                    isUk ? $"💵 Готівка: {order.PaidCash:N0} {cur}" : $"💵 Cash: {order.PaidCash:N0} {cur}",
+                    Theme.SuccessSoft, Theme.Success));
+            }
+            if (order.RemainingBalance > 0)
+            {
+                pillsRow.Controls.Add(MakeServicePill(
+                    isUk ? $"⏳ Борг (2-га пол.): {order.RemainingBalance:N0} {cur}" : $"⏳ Due: {order.RemainingBalance:N0} {cur}",
+                    Theme.DangerSoft, Theme.Danger));
+            }
+            else if (order.TotalPrice > 0)
+            {
+                pillsRow.Controls.Add(MakeServicePill(
+                    isUk ? "✓ Сплачено 100%" : "✓ Paid 100%",
+                    Theme.SuccessSoft, Theme.Success));
+            }
+
             pillsRow.Controls.Add(MakeServicePill(
                 hasHotel ? (isUk ? "🏨 Готель" : "🏨 Hotel") : (isUk ? "Без готелю" : "No Hotel"),
                 hasHotel ? Theme.SuccessSoft : Theme.BgSubtle,

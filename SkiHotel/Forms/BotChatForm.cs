@@ -477,7 +477,7 @@ namespace SkiHotel.Forms
                 TextFormatFlags.WordBreak
             );
 
-            int bubbleW = Math.Max(160, Math.Min(maxBubbleW, textSize.Width + 32));
+            int bubbleW = Math.Max(215, Math.Min(maxBubbleW, textSize.Width + 32));
             int bubbleH = textSize.Height + 38;
 
             Panel row = new Panel
@@ -498,7 +498,7 @@ namespace SkiHotel.Forms
 
             Label lblMeta = new Label
             {
-                Text = $"{(isAdmin ? (isUk ? "Адміністратор" : "Admin") : (isUk ? "Клієнт" : "Client"))} | {msg.SentAt:HH:mm}",
+                Text = $"{(isAdmin ? (isUk ? "Адміністратор" : "Admin") : (isUk ? "Клієнт" : "Client"))} | {msg.SentAt:dd.MM.yyyy HH:mm}",
                 Font = Theme.FontSmallBold(8f),
                 ForeColor = isAdmin ? Color.FromArgb(219, 234, 254) : Theme.TextMuted,
                 Location = new Point(14, 8),
@@ -574,6 +574,24 @@ namespace SkiHotel.Forms
                     LoadClients();
                 }
             }));
+        }
+
+        private void InitializeComponent()
+        {
+            this.SuspendLayout();
+            // 
+            // BotChatForm
+            // 
+            this.ClientSize = new System.Drawing.Size(282, 253);
+            this.Name = "BotChatForm";
+            this.Load += new System.EventHandler(this.BotChatForm_Load);
+            this.ResumeLayout(false);
+
+        }
+
+        private void BotChatForm_Load(object sender, EventArgs e)
+        {
+
         }
     }
 }

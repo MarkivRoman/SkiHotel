@@ -51,5 +51,14 @@ namespace SkiHotel.Models
         public bool IsAdvanceBooking { get; set; }
         public DateTime? ActualCheckInAt { get; set; }
         public DateTime? ActualCheckOutAt { get; set; }
+
+        public decimal PaidOnline { get; set; }
+        public decimal PaidCash { get; set; }
+        public string PaymentMethod { get; set; } = "Unpaid";
+
+        public decimal TotalPaid => PaidOnline + PaidCash;
+        public decimal RemainingBalance => Math.Max(0m, TotalPrice - TotalPaid);
+        public bool IsFullyPaid => TotalPrice > 0 && RemainingBalance <= 0m;
+        public bool IsHalfPaid => TotalPaid > 0m && RemainingBalance > 0m;
     }
 }

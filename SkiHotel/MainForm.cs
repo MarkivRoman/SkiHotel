@@ -644,6 +644,11 @@ namespace SkiHotel
                 lblKpiBotVal.Text = botClients.Count.ToString();
                 lblKpiBotSub.Text = isUk ? "Зареєстрованих у Telegram" : "Registered in Telegram";
 
+                var fin = OrderService.GetFinancialStats();
+                lblDashHint.Text = isUk
+                    ? $"💳 Онлайн-перекази: {fin.totalOnline:N0} грн   |   💵 Готівка (офлайн): {fin.totalCash:N0} грн   |   ⏳ Очікує доплати (2-га пол.): {fin.totalPending:N0} грн"
+                    : $"💳 Online transfers: {fin.totalOnline:N0} UAH   |   💵 Cash (offline): {fin.totalCash:N0} UAH   |   ⏳ Balance due (2nd half): {fin.totalPending:N0} UAH";
+
                 recentOrdersFlow.Controls.Clear();
                 var latest = orders.OrderByDescending(o => o.Id).Take(6).ToList();
                 if (latest.Count == 0)
@@ -703,17 +708,17 @@ namespace SkiHotel
             };
 
             DateTime checkIn = OrderService.GetEffectiveCheckInDate(o);
-            string prepaySuffix = (o.IsAdvanceBooking && o.PrepaymentAmount > 0)
-                ? (isUk ? $" | передплата {o.PrepaymentAmount:0} грн" : $" | prepayment {o.PrepaymentAmount:0} UAH")
-                : "";
+            string payDetails = isUk
+                ? $"Онлайн: {o.PaidOnline:0} | Готівка: {o.PaidCash:0}" + (o.RemainingBalance > 0 ? $" | Борг (2-га пол.): {o.RemainingBalance:0} грн" : " | Сплачено 100%")
+                : $"Online: {o.PaidOnline:0} | Cash: {o.PaidCash:0}" + (o.RemainingBalance > 0 ? $" | Due (2nd half): {o.RemainingBalance:0} UAH" : " | Paid 100%");
 
             Label lblInfo = new Label
             {
-                Text = $"{o.ClientName}  |  {o.Phone}  |  {checkIn:dd.MM.yyyy} ({o.SkiPassDays} {(isUk ? "дн." : "d.")}){prepaySuffix}",
-                Font = Theme.FontBody(9.5f),
+                Text = $"{o.ClientName}  |  {checkIn:dd.MM.yyyy} ({o.SkiPassDays} {(isUk ? "дн." : "d.")})  |  {payDetails}",
+                Font = Theme.FontBody(9f),
                 ForeColor = Theme.TextPrimary,
                 Location = new Point(62, 12),
-                Size = new Size(460, 20),
+                Size = new Size(Math.Max(260, rowWidth - 330), 20),
                 AutoEllipsis = true
             };
 
@@ -733,15 +738,17 @@ namespace SkiHotel
                 Location = new Point(rowWidth - 135, 10),
                 Size = new Size(122, 24),
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                PillBackColor = isCheckedOut ? Theme.BgCard : (isIncoming ? Theme.WarningSoft : Theme.SuccessSoft),
-                PillForeColor = isCheckedOut ? Theme.TextSecondary : (isIncoming ? Theme.Warning : Theme.Success),
+                PillBackColor = isCheckedOut ? Theme.BgCard : (o.IsHalfPaid ? Theme.WarningSoft : (isIncoming ? Theme.WarningSoft : Theme.SuccessSoft)),
+                PillForeColor = isCheckedOut ? Theme.TextSecondary : (o.IsHalfPaid ? Theme.Warning : (isIncoming ? Theme.Warning : Theme.Success)),
                 Text = isCheckedOut
                     ? (isUk ? "Виселений" : "Checked Out")
-                    : (isIncoming
-                        ? (isUk ? "⏳ Очікує" : "⏳ Pending")
-                        : (o.ActualCheckInAt.HasValue
-                            ? (isUk ? "✓ Проживає" : "✓ Checked In")
-                            : (isUk ? "✓ Підтверджено" : "✓ Confirmed")))
+                    : (o.IsHalfPaid
+                        ? (isUk ? "🌗 1/2 сплачено" : "🌗 1/2 Paid")
+                        : (isIncoming
+                            ? (isUk ? "⏳ Очікує" : "⏳ Pending")
+                            : (o.ActualCheckInAt.HasValue
+                                ? (isUk ? "✓ Проживає" : "✓ Checked In")
+                                : (isUk ? "✓ Підтверджено" : "✓ Confirmed"))))
             };
 
             row.Controls.Add(lblId);

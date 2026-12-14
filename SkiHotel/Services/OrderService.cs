@@ -15,7 +15,7 @@ namespace SkiHotel.Services
         {
             if (o == null) return false;
             if (o.ActualCheckOutAt.HasValue || o.Status == "CheckedOut") return false;
-            return o.Status == "Booked" || o.Status == "Заброньовано" || string.IsNullOrEmpty(o.Status);
+            return o.Status == "Booked" || o.Status == "Partially Paid" || o.Status == "Заброньовано" || string.IsNullOrEmpty(o.Status);
         }
 
         public static DateTime GetEffectiveCheckInDate(Order o)
@@ -160,6 +160,10 @@ namespace SkiHotel.Services
             DateTime? actualIn = reader.IsDBNull(actualInOrdinal) ? (DateTime?)null : Convert.ToDateTime(reader["ActualCheckInAt"]);
             DateTime? actualOut = reader.IsDBNull(actualOutOrdinal) ? (DateTime?)null : Convert.ToDateTime(reader["ActualCheckOutAt"]);
 
+            decimal paidOnline = reader["PaidOnline"] != DBNull.Value ? Convert.ToDecimal(reader["PaidOnline"]) : 0m;
+            decimal paidCash = reader["PaidCash"] != DBNull.Value ? Convert.ToDecimal(reader["PaidCash"]) : 0m;
+            string paymentMethod = reader["PaymentMethod"]?.ToString() ?? "Unpaid";
+
             return new Order
             {
                 Id = Convert.ToInt32(reader["Id"]),
@@ -188,7 +192,10 @@ namespace SkiHotel.Services
                 PrepaymentAmount = reader.IsDBNull(prepaymentOrdinal) ? 0m : Convert.ToDecimal(reader["PrepaymentAmount"]),
                 IsAdvanceBooking = !reader.IsDBNull(isAdvanceOrdinal) && Convert.ToBoolean(reader["IsAdvanceBooking"]),
                 ActualCheckInAt = actualIn,
-                ActualCheckOutAt = actualOut
+                ActualCheckOutAt = actualOut,
+                PaidOnline = paidOnline,
+                PaidCash = paidCash,
+                PaymentMethod = paymentMethod
             };
         }
 
@@ -249,11 +256,11 @@ namespace SkiHotel.Services
             {
                 conn.Open();
                 string query = @"
-                    INSERT INTO Orders 
-                    (CreatedAt, ClientName, Phone, Email, HasEquipment, Weight, Height, ShoeSize, SkillLevel, Skis, Boots, Poles, SkiPassDays, HotelRoom, Breakfast, Sauna, TotalPrice, Status, BotChatId, CheckInDate, CheckOutDate, GuaranteedCheckInTime, PrepaymentAmount, IsAdvanceBooking) 
-                    VALUES 
-                    (@CreatedAt, @ClientName, @Phone, @Email, @HasEquipment, @Weight, @Height, @ShoeSize, @SkillLevel, @Skis, @Boots, @Poles, @SkiPassDays, @HotelRoom, @Breakfast, @Sauna, @TotalPrice, @Status, @BotChatId, @CheckInDate, @CheckOutDate, @GuaranteedCheckInTime, @PrepaymentAmount, @IsAdvanceBooking);
-                    SELECT SCOPE_IDENTITY();";
+    INSERT INTO Orders 
+    (CreatedAt, ClientName, Phone, Email, HasEquipment, Weight, Height, ShoeSize, SkillLevel, Skis, Boots, Poles, SkiPassDays, HotelRoom, Breakfast, Sauna, TotalPrice, Status, BotChatId, CheckInDate, CheckOutDate, GuaranteedCheckInTime, PrepaymentAmount, IsAdvanceBooking, PaidOnline, PaidCash, PaymentMethod) 
+    VALUES 
+    (@CreatedAt, @ClientName, @Phone, @Email, @HasEquipment, @Weight, @Height, @ShoeSize, @SkillLevel, @Skis, @Boots, @Poles, @SkiPassDays, @HotelRoom, @Breakfast, @Sauna, @TotalPrice, @Status, @BotChatId, @CheckInDate, @CheckOutDate, @GuaranteedCheckInTime, @PrepaymentAmount, @IsAdvanceBooking, @PaidOnline, @PaidCash, @PaymentMethod);
+    SELECT SCOPE_IDENTITY();";
 
                 using (var cmd = new SqlCommand(query, conn))
                 {
@@ -281,6 +288,9 @@ namespace SkiHotel.Services
                     cmd.Parameters.AddWithValue("@GuaranteedCheckInTime", order.GuaranteedCheckInTime);
                     cmd.Parameters.AddWithValue("@PrepaymentAmount", order.PrepaymentAmount);
                     cmd.Parameters.AddWithValue("@IsAdvanceBooking", order.IsAdvanceBooking);
+                    cmd.Parameters.AddWithValue("@PaidOnline", order.PaidOnline);
+                    cmd.Parameters.AddWithValue("@PaidCash", order.PaidCash);
+                    cmd.Parameters.AddWithValue("@PaymentMethod", order.PaymentMethod ?? "Unpaid");
 
                     object newId = cmd.ExecuteScalar();
                     if (newId != null)
@@ -376,6 +386,59 @@ namespace SkiHotel.Services
                     cmd.ExecuteNonQuery();
                 }
             }
+        }
+        public static void AddPayment(int orderId, decimal amount, bool isOnline)
+        {
+            if (amount <= 0) return;
+
+            using (var conn = Database.GetConnection())
+            {
+                conn.Open();
+                string col = isOnline ? "PaidOnline" : "PaidCash";
+                string query = $@"
+                    UPDATE Orders
+                    SET {col} = {col} + @Amount,
+                        PaymentMethod = CASE 
+                            WHEN (PaidOnline + {(isOnline ? "@Amount" : "0")}) > 0 AND (PaidCash + {(isOnline ? "0" : "@Amount")}) > 0 THEN 'Online + Cash'
+                            WHEN (PaidOnline + {(isOnline ? "@Amount" : "0")}) > 0 THEN 'Online'
+                            ELSE 'Cash'
+                        END,
+                        Status = CASE 
+                            WHEN (PaidOnline + PaidCash + @Amount) >= TotalPrice AND Status IN ('Incoming', 'Waiting for Payment', 'Partially Paid') THEN 'Booked'
+                            WHEN (PaidOnline + PaidCash + @Amount) > 0 AND (PaidOnline + PaidCash + @Amount) < TotalPrice THEN 'Partially Paid'
+                            ELSE Status
+                        END
+                    WHERE Id = @Id;";
+
+                using (var cmd = new SqlCommand(query, conn))
+                {
+                    cmd.Parameters.AddWithValue("@Amount", amount);
+                    cmd.Parameters.AddWithValue("@Id", orderId);
+                    cmd.ExecuteNonQuery();
+                }
+            }
+        }
+
+        public static (decimal totalOnline, decimal totalCash, decimal totalPending, int halfPaidCount, int fullPaidCount) GetFinancialStats()
+        {
+            var orders = GetAllOrders();
+            decimal online = 0m;
+            decimal cash = 0m;
+            decimal pending = 0m;
+            int halfPaid = 0;
+            int fullPaid = 0;
+
+            foreach (var o in orders)
+            {
+                online += o.PaidOnline;
+                cash += o.PaidCash;
+                pending += o.RemainingBalance;
+
+                if (o.IsFullyPaid) fullPaid++;
+                else if (o.IsHalfPaid) halfPaid++;
+            }
+
+            return (online, cash, pending, halfPaid, fullPaid);
         }
     }
 }

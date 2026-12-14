@@ -928,6 +928,30 @@ namespace SkiHotel.Forms
                     order.Boots = EquipmentService.GetBootSize((int)nudShoeSize.Value);
                     order.Poles = EquipmentService.GetPoleLength((double)nudHeight.Value);
                 }
+                DialogResult payChoice = MessageBox.Show(
+                    isUk
+                        ? $"Сума до сплати зараз: {(currentIsAdvance ? currentPrepayment : currentTotal):N0} грн.\n\nНатисніть «Так» — сплачено ГОТІВКОЮ (офлайн).\nНатисніть «Ні» — сплачено ОНЛАЙН (переказ на картку).\nНатисніть «Скасувати» — без оплати (очікує)."
+                        : $"Amount due now: {(currentIsAdvance ? currentPrepayment : currentTotal):N0} UAH.\n\nYes = Paid CASH (offline)\nNo = Paid ONLINE (card transfer)\nCancel = Unpaid (pending)",
+                    isUk ? "Фіксація оплати" : "Record Payment",
+                    MessageBoxButtons.YesNoCancel,
+                    MessageBoxIcon.Question
+                );
+
+                decimal amountNow = currentIsAdvance ? currentPrepayment : currentTotal;
+                if (payChoice == DialogResult.Yes)
+                {
+                    order.PaidCash = amountNow;
+                    order.PaymentMethod = "Cash";
+                    order.Status = currentIsAdvance ? "Partially Paid" : "Booked";
+                }
+                else if (payChoice == DialogResult.No)
+                {
+                    order.PaidOnline = amountNow;
+                    order.PaymentMethod = "Online";
+                    order.Status = currentIsAdvance ? "Partially Paid" : "Booked";
+                }
+
+                OrderService.SaveOrder(order);
 
                 OrderService.SaveOrder(order);
                 await TelegramBotHandler.SendNewOrderNotificationAsync(order);

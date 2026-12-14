@@ -158,17 +158,32 @@ namespace SkiHotel
                     END";
                 ExecuteNonQuery(conn, addOrderColumns);
 
-                string createReviewsTable = @"
-                    IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'Reviews')
+                string addPaymentTrackingColumns = @"
+                    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('Orders') AND name = 'PaidOnline')
                     BEGIN
-                        CREATE TABLE Reviews (
-                            Id INT IDENTITY(1,1) PRIMARY KEY,
-                            CreatedAt DATETIME NOT NULL,
-                            ClientName NVARCHAR(200),
-                            Rating INT,
-                            Comment NVARCHAR(MAX)
-                        )
+                        ALTER TABLE Orders ADD PaidOnline DECIMAL(18, 2) NOT NULL DEFAULT 0;
+                    END
+                    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('Orders') AND name = 'PaidCash')
+                    BEGIN
+                        ALTER TABLE Orders ADD PaidCash DECIMAL(18, 2) NOT NULL DEFAULT 0;
+                    END
+                    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('Orders') AND name = 'PaymentMethod')
+                    BEGIN
+                        ALTER TABLE Orders ADD PaymentMethod NVARCHAR(50) NOT NULL DEFAULT 'Unpaid';
                     END";
+                ExecuteNonQuery(conn, addPaymentTrackingColumns);
+
+                string createReviewsTable = @"
+                IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'Reviews')
+                BEGIN
+                    CREATE TABLE Reviews (
+                        Id INT IDENTITY(1,1) PRIMARY KEY,
+                        CreatedAt DATETIME NOT NULL,
+                        ClientName NVARCHAR(100),
+                        Rating INT,
+                        Comment NVARCHAR(MAX)
+                    );
+                END";
                 ExecuteNonQuery(conn, createReviewsTable);
 
                 string createEquipmentTable = @"
