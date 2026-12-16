@@ -347,7 +347,7 @@ namespace SkiHotel
                                 Id = Convert.ToInt32(reader["Id"]),
                                 ChatId = Convert.ToInt64(reader["ChatId"]),
                                 Sender = reader["Sender"].ToString(),
-                                MessageText = reader["MessageText"].ToString(),
+                                MessageText = SecurityHelper.Decrypt(reader["MessageText"].ToString()),
                                 SentAt = Convert.ToDateTime(reader["SentAt"])
                             });
                         }
@@ -367,7 +367,7 @@ namespace SkiHotel
                 {
                     cmd.Parameters.AddWithValue("@ChatId", chatId);
                     cmd.Parameters.AddWithValue("@Sender", sender);
-                    cmd.Parameters.AddWithValue("@Text", text);
+                    cmd.Parameters.AddWithValue("@Text", SecurityHelper.Encrypt(text ?? ""));
                     cmd.Parameters.AddWithValue("@SentAt", DateTime.Now);
                     cmd.ExecuteNonQuery();
                 }
@@ -380,12 +380,14 @@ namespace SkiHotel
 
         private static BotAccount GetAccountByPhone(string normalizedPhone)
         {
+            string phoneHash = SecurityHelper.ComputePhoneHash(normalizedPhone);
             using (var conn = Database.GetConnection())
             {
                 conn.Open();
-                string query = "SELECT TOP 1 * FROM BotAccounts WHERE Phone = @Phone";
+                string query = "SELECT TOP 1 * FROM BotAccounts WHERE (PhoneHash = @PhoneHash AND @PhoneHash <> '') OR Phone = @Phone";
                 using (var cmd = new SqlCommand(query, conn))
                 {
+                    cmd.Parameters.AddWithValue("@PhoneHash", phoneHash);
                     cmd.Parameters.AddWithValue("@Phone", normalizedPhone);
                     using (var reader = cmd.ExecuteReader())
                     {
@@ -446,21 +448,26 @@ namespace SkiHotel
 
         private static BotAccount CreateBotAccountByPhone(string phone, string fullName, string lang, long chatId)
         {
+            string phoneHash = SecurityHelper.ComputePhoneHash(phone);
+            string usernameValue = string.IsNullOrEmpty(phoneHash) ? phone : phoneHash;
+
             using (var conn = Database.GetConnection())
             {
                 conn.Open();
                 string query = @"
                     INSERT INTO BotAccounts 
-                    (Username, PasswordHash, Language, FullName, Phone, Email, Height, Weight, ShoeSize, SkillLevel, LastChatId)
+                    (Username, PasswordHash, Language, FullName, Phone, PhoneHash, Email, Height, Weight, ShoeSize, SkillLevel, LastChatId)
                     VALUES 
-                    (@Phone, 'phone_auth', @Language, @FullName, @Phone, '', 0, 0, 0, 'Beginner', @ChatId);
+                    (@Username, 'phone_auth', @Language, @FullName, @Phone, @PhoneHash, '', 0, 0, 0, 'Beginner', @ChatId);
                     SELECT SCOPE_IDENTITY();";
 
                 using (var cmd = new SqlCommand(query, conn))
                 {
-                    cmd.Parameters.AddWithValue("@Phone", phone);
+                    cmd.Parameters.AddWithValue("@Username", usernameValue);
                     cmd.Parameters.AddWithValue("@Language", lang);
-                    cmd.Parameters.AddWithValue("@FullName", fullName ?? "");
+                    cmd.Parameters.AddWithValue("@FullName", SecurityHelper.Encrypt(fullName ?? ""));
+                    cmd.Parameters.AddWithValue("@Phone", SecurityHelper.Encrypt(phone));
+                    cmd.Parameters.AddWithValue("@PhoneHash", phoneHash);
                     cmd.Parameters.AddWithValue("@ChatId", chatId);
 
                     int newId = Convert.ToInt32(cmd.ExecuteScalar());
@@ -471,6 +478,7 @@ namespace SkiHotel
 
         private static void UpdateBotAccount(BotAccount account)
         {
+            string phoneHash = SecurityHelper.ComputePhoneHash(account.Phone);
             using (var conn = Database.GetConnection())
             {
                 conn.Open();
@@ -479,6 +487,7 @@ namespace SkiHotel
                         Language = @Language,
                         FullName = @FullName,
                         Phone = @Phone,
+                        PhoneHash = @PhoneHash,
                         Email = @Email,
                         Height = @Height,
                         Weight = @Weight,
@@ -490,9 +499,10 @@ namespace SkiHotel
                 using (var cmd = new SqlCommand(query, conn))
                 {
                     cmd.Parameters.AddWithValue("@Language", account.Language ?? "uk");
-                    cmd.Parameters.AddWithValue("@FullName", account.FullName ?? "");
-                    cmd.Parameters.AddWithValue("@Phone", account.Phone ?? "");
-                    cmd.Parameters.AddWithValue("@Email", account.Email ?? "");
+                    cmd.Parameters.AddWithValue("@FullName", SecurityHelper.Encrypt(account.FullName ?? ""));
+                    cmd.Parameters.AddWithValue("@Phone", SecurityHelper.Encrypt(account.Phone ?? ""));
+                    cmd.Parameters.AddWithValue("@PhoneHash", phoneHash);
+                    cmd.Parameters.AddWithValue("@Email", SecurityHelper.Encrypt(account.Email ?? ""));
                     cmd.Parameters.AddWithValue("@Height", account.Height);
                     cmd.Parameters.AddWithValue("@Weight", account.Weight);
                     cmd.Parameters.AddWithValue("@ShoeSize", account.ShoeSize);
@@ -507,13 +517,15 @@ namespace SkiHotel
         private static void LinkOrdersToChatIdByPhone(string phone, long chatId)
         {
             if (string.IsNullOrWhiteSpace(phone)) return;
+            string phoneHash = SecurityHelper.ComputePhoneHash(phone);
             using (var conn = Database.GetConnection())
             {
                 conn.Open();
-                string query = "UPDATE Orders SET BotChatId = @ChatId WHERE Phone = @Phone AND (BotChatId IS NULL OR BotChatId <> @ChatId)";
+                string query = "UPDATE Orders SET BotChatId = @ChatId WHERE ((PhoneHash = @PhoneHash AND @PhoneHash <> '') OR Phone = @Phone) AND (BotChatId IS NULL OR BotChatId <> @ChatId)";
                 using (var cmd = new SqlCommand(query, conn))
                 {
                     cmd.Parameters.AddWithValue("@ChatId", chatId);
+                    cmd.Parameters.AddWithValue("@PhoneHash", phoneHash);
                     cmd.Parameters.AddWithValue("@Phone", phone);
                     cmd.ExecuteNonQuery();
                 }
@@ -542,9 +554,9 @@ namespace SkiHotel
                 Username = reader["Username"]?.ToString() ?? "",
                 PasswordHash = reader["PasswordHash"]?.ToString() ?? "",
                 Language = reader["Language"]?.ToString() ?? "uk",
-                FullName = reader["FullName"]?.ToString() ?? "",
-                Phone = reader["Phone"]?.ToString() ?? "",
-                Email = reader["Email"]?.ToString() ?? "",
+                FullName = SecurityHelper.Decrypt(reader["FullName"]?.ToString() ?? ""),
+                Phone = SecurityHelper.Decrypt(reader["Phone"]?.ToString() ?? ""),
+                Email = SecurityHelper.Decrypt(reader["Email"]?.ToString() ?? ""),
                 Height = reader["Height"] != DBNull.Value ? Convert.ToInt32(reader["Height"]) : 0,
                 Weight = reader["Weight"] != DBNull.Value ? Convert.ToInt32(reader["Weight"]) : 0,
                 ShoeSize = reader["ShoeSize"] != DBNull.Value ? Convert.ToInt32(reader["ShoeSize"]) : 0,
@@ -556,19 +568,20 @@ namespace SkiHotel
         private static List<Order> GetRecentOrdersForAccount(BotAccount account)
         {
             var result = new List<Order>();
+            string phoneHash = SecurityHelper.ComputePhoneHash(account.Phone);
             using (var conn = Database.GetConnection())
             {
                 conn.Open();
                 string query = @"
                     SELECT TOP 5 * FROM Orders
                     WHERE (@ChatId IS NOT NULL AND BotChatId = @ChatId)
-                       OR (@Phone <> '' AND Phone = @Phone)
+                       OR (@PhoneHash <> '' AND PhoneHash = @PhoneHash)
                     ORDER BY Id DESC";
 
                 using (var cmd = new SqlCommand(query, conn))
                 {
                     cmd.Parameters.AddWithValue("@ChatId", (object)account.LastChatId ?? DBNull.Value);
-                    cmd.Parameters.AddWithValue("@Phone", account.Phone ?? "");
+                    cmd.Parameters.AddWithValue("@PhoneHash", phoneHash);
 
                     using (var reader = cmd.ExecuteReader())
                     {
@@ -580,7 +593,7 @@ namespace SkiHotel
                                 Id = Convert.ToInt32(reader["Id"]),
                                 CreatedAt = Convert.ToDateTime(reader["CreatedAt"]),
                                 CheckInDate = reader.IsDBNull(checkInOrdinal) ? (DateTime?)null : Convert.ToDateTime(reader["CheckInDate"]),
-                                ClientName = reader["ClientName"]?.ToString() ?? "",
+                                ClientName = SecurityHelper.Decrypt(reader["ClientName"]?.ToString() ?? ""),
                                 SkiPassDays = reader["SkiPassDays"] != DBNull.Value ? Convert.ToInt32(reader["SkiPassDays"]) : 1,
                                 TotalPrice = reader["TotalPrice"] != DBNull.Value ? Convert.ToDecimal(reader["TotalPrice"]) : 0m,
                                 Status = reader["Status"]?.ToString() ?? "Incoming"

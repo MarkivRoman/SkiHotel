@@ -922,8 +922,8 @@ namespace SkiHotel
 
             lblRecentTitle.Text = isUk ? "Останні бронювання та заявки" : "Recent Bookings & Requests";
             lblSecurityFooter.Text = isUk
-                ? "Протокол шифрування SHA-256 та SQL LocalDB | Термінал SkiHotel v2.5"
-                : "SHA-256 encryption & SQL LocalDB | SkiHotel Terminal v2.5";
+                ? "Шифрування даних AES-256 + HMAC та хешування паролів SHA-256 | SQL LocalDB"
+                : "AES-256 + HMAC data encryption & SHA-256 password hashing | SQL LocalDB";
 
             if (string.IsNullOrEmpty(currentUsername))
             {

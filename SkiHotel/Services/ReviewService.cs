@@ -22,9 +22,9 @@ namespace SkiHotel.Services
                 using (var cmd = new SqlCommand(query, conn))
                 {
                     cmd.Parameters.AddWithValue("@CreatedAt", review.CreatedAt);
-                    cmd.Parameters.AddWithValue("@ClientName", review.ClientName ?? "");
+                    cmd.Parameters.AddWithValue("@ClientName", SecurityHelper.Encrypt(review.ClientName ?? ""));
                     cmd.Parameters.AddWithValue("@Rating", review.Rating);
-                    cmd.Parameters.AddWithValue("@Comment", review.Comment ?? "");
+                    cmd.Parameters.AddWithValue("@Comment", SecurityHelper.Encrypt(review.Comment ?? ""));
 
                     object newId = cmd.ExecuteScalar();
                     if (newId != null)
@@ -52,9 +52,9 @@ namespace SkiHotel.Services
                         {
                             Id = Convert.ToInt32(reader["Id"]),
                             CreatedAt = Convert.ToDateTime(reader["CreatedAt"]),
-                            ClientName = reader["ClientName"].ToString(),
+                            ClientName = SecurityHelper.Decrypt(reader["ClientName"].ToString()),
                             Rating = Convert.ToInt32(reader["Rating"]),
-                            Comment = reader["Comment"].ToString()
+                            Comment = SecurityHelper.Decrypt(reader["Comment"].ToString())
                         };
                         reviews.Add(review);
                     }

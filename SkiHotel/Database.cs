@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Data.SqlClient;
 using System.IO;
 using SkiHotel.Models;
@@ -51,9 +52,10 @@ namespace SkiHotel
                             Username NVARCHAR(100) NOT NULL UNIQUE,
                             PasswordHash NVARCHAR(256) NOT NULL,
                             Language NVARCHAR(10) NOT NULL DEFAULT 'uk',
-                            FullName NVARCHAR(200) NULL,
-                            Phone NVARCHAR(100) NULL,
-                            Email NVARCHAR(150) NULL,
+                            FullName NVARCHAR(MAX) NULL,
+                            Phone NVARCHAR(MAX) NULL,
+                            PhoneHash NVARCHAR(64) NULL,
+                            Email NVARCHAR(MAX) NULL,
                             Height INT NOT NULL DEFAULT 0,
                             Weight INT NOT NULL DEFAULT 0,
                             ShoeSize INT NOT NULL DEFAULT 0,
@@ -70,9 +72,10 @@ namespace SkiHotel
                         CREATE TABLE Orders (
                             Id INT IDENTITY(1,1) PRIMARY KEY,
                             CreatedAt DATETIME NOT NULL,
-                            ClientName NVARCHAR(200),
-                            Phone NVARCHAR(100),
-                            Email NVARCHAR(150),
+                            ClientName NVARCHAR(MAX),
+                            Phone NVARCHAR(MAX),
+                            PhoneHash NVARCHAR(64) NULL,
+                            Email NVARCHAR(MAX),
                             HasEquipment NVARCHAR(50),
                             Weight NVARCHAR(50),
                             Height NVARCHAR(50),
@@ -170,7 +173,22 @@ namespace SkiHotel
                     IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('Orders') AND name = 'PaymentMethod')
                     BEGIN
                         ALTER TABLE Orders ADD PaymentMethod NVARCHAR(50) NOT NULL DEFAULT 'Unpaid';
-                    END";
+                    END
+                    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('Orders') AND name = 'PhoneHash')
+                    BEGIN
+                        ALTER TABLE Orders ADD PhoneHash NVARCHAR(64) NULL;
+                    END
+                    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('BotAccounts') AND name = 'PhoneHash')
+                    BEGIN
+                        ALTER TABLE BotAccounts ADD PhoneHash NVARCHAR(64) NULL;
+                    END
+                    ALTER TABLE Orders ALTER COLUMN ClientName NVARCHAR(MAX);
+                    ALTER TABLE Orders ALTER COLUMN Phone NVARCHAR(MAX);
+                    ALTER TABLE Orders ALTER COLUMN Email NVARCHAR(MAX);
+                    ALTER TABLE BotAccounts ALTER COLUMN FullName NVARCHAR(MAX) NULL;
+                    ALTER TABLE BotAccounts ALTER COLUMN Phone NVARCHAR(MAX) NULL;
+                    ALTER TABLE BotAccounts ALTER COLUMN Email NVARCHAR(MAX) NULL;
+                    ALTER TABLE Reviews ALTER COLUMN ClientName NVARCHAR(MAX);";
                 ExecuteNonQuery(conn, addPaymentTrackingColumns);
 
                 string createReviewsTable = @"
@@ -179,7 +197,7 @@ namespace SkiHotel
                     CREATE TABLE Reviews (
                         Id INT IDENTITY(1,1) PRIMARY KEY,
                         CreatedAt DATETIME NOT NULL,
-                        ClientName NVARCHAR(100),
+                        ClientName NVARCHAR(MAX),
                         Rating INT,
                         Comment NVARCHAR(MAX)
                     );
@@ -217,6 +235,7 @@ namespace SkiHotel
                 MigrateLegacyEquipment(conn);
                 MigrateLegacyOrders(conn);
                 MigrateLegacyReviews(conn);
+                EncryptExistingPlaintextData(conn);
             }
         }
 
@@ -326,15 +345,16 @@ namespace SkiHotel
                 if (string.IsNullOrWhiteSpace(status)) status = "Booked";
 
                 string query = @"INSERT INTO Orders 
-                    (CreatedAt, ClientName, Phone, Email, HasEquipment, Weight, Height, ShoeSize, SkillLevel, Skis, Boots, Poles, SkiPassDays, HotelRoom, Breakfast, Sauna, TotalPrice, Status) 
-                    VALUES (@CreatedAt, @ClientName, @Phone, @Email, @HasEquipment, @Weight, @Height, @ShoeSize, @SkillLevel, @Skis, @Boots, @Poles, @SkiPassDays, @HotelRoom, @Breakfast, @Sauna, @TotalPrice, @Status)";
+                    (CreatedAt, ClientName, Phone, PhoneHash, Email, HasEquipment, Weight, Height, ShoeSize, SkillLevel, Skis, Boots, Poles, SkiPassDays, HotelRoom, Breakfast, Sauna, TotalPrice, Status) 
+                    VALUES (@CreatedAt, @ClientName, @Phone, @PhoneHash, @Email, @HasEquipment, @Weight, @Height, @ShoeSize, @SkillLevel, @Skis, @Boots, @Poles, @SkiPassDays, @HotelRoom, @Breakfast, @Sauna, @TotalPrice, @Status)";
 
                 using (var insertCmd = new SqlCommand(query, conn))
                 {
                     insertCmd.Parameters.AddWithValue("@CreatedAt", createdAt);
-                    insertCmd.Parameters.AddWithValue("@ClientName", client);
-                    insertCmd.Parameters.AddWithValue("@Phone", phone);
-                    insertCmd.Parameters.AddWithValue("@Email", email);
+                    insertCmd.Parameters.AddWithValue("@ClientName", SecurityHelper.Encrypt(client));
+                    insertCmd.Parameters.AddWithValue("@Phone", SecurityHelper.Encrypt(phone));
+                    insertCmd.Parameters.AddWithValue("@PhoneHash", SecurityHelper.ComputePhoneHash(phone));
+                    insertCmd.Parameters.AddWithValue("@Email", SecurityHelper.Encrypt(email));
                     insertCmd.Parameters.AddWithValue("@HasEquipment", hasEq);
                     insertCmd.Parameters.AddWithValue("@Weight", weight);
                     insertCmd.Parameters.AddWithValue("@Height", height);
@@ -387,11 +407,155 @@ namespace SkiHotel
                 using (var insertCmd = new SqlCommand(query, conn))
                 {
                     insertCmd.Parameters.AddWithValue("@CreatedAt", createdAt);
-                    insertCmd.Parameters.AddWithValue("@ClientName", client);
+                    insertCmd.Parameters.AddWithValue("@ClientName", SecurityHelper.Encrypt(client));
                     insertCmd.Parameters.AddWithValue("@Rating", rating);
-                    insertCmd.Parameters.AddWithValue("@Comment", comment);
+                    insertCmd.Parameters.AddWithValue("@Comment", SecurityHelper.Encrypt(comment));
                     insertCmd.ExecuteNonQuery();
                 }
+            }
+        }
+
+        private static void EncryptExistingPlaintextData(SqlConnection conn)
+        {
+            using (var tx = conn.BeginTransaction())
+            {
+                var ordersToEncrypt = new List<Tuple<int, string, string, string, string>>();
+                using (var cmd = new SqlCommand("SELECT Id, ClientName, Phone, Email, PhoneHash FROM Orders", conn, tx))
+                using (var reader = cmd.ExecuteReader())
+                {
+                    while (reader.Read())
+                    {
+                        int id = Convert.ToInt32(reader["Id"]);
+                        string name = reader["ClientName"]?.ToString() ?? "";
+                        string phone = reader["Phone"]?.ToString() ?? "";
+                        string email = reader["Email"]?.ToString() ?? "";
+                        string phoneHash = reader["PhoneHash"]?.ToString() ?? "";
+
+                        bool needsUpdate = (!string.IsNullOrEmpty(name) && !name.StartsWith("ENC:", StringComparison.Ordinal))
+                            || (!string.IsNullOrEmpty(phone) && !phone.StartsWith("ENC:", StringComparison.Ordinal))
+                            || (!string.IsNullOrEmpty(email) && !email.StartsWith("ENC:", StringComparison.Ordinal))
+                            || (!string.IsNullOrEmpty(phone) && string.IsNullOrEmpty(phoneHash));
+
+                        if (needsUpdate)
+                        {
+                            ordersToEncrypt.Add(Tuple.Create(id, name, phone, email, phoneHash));
+                        }
+                    }
+                }
+
+                foreach (var item in ordersToEncrypt)
+                {
+                    string plainPhone = SecurityHelper.Decrypt(item.Item3);
+                    string hash = string.IsNullOrEmpty(item.Item5) ? SecurityHelper.ComputePhoneHash(plainPhone) : item.Item5;
+                    using (var upd = new SqlCommand("UPDATE Orders SET ClientName = @Name, Phone = @Phone, Email = @Email, PhoneHash = @PhoneHash WHERE Id = @Id", conn, tx))
+                    {
+                        upd.Parameters.AddWithValue("@Name", SecurityHelper.Encrypt(item.Item2));
+                        upd.Parameters.AddWithValue("@Phone", SecurityHelper.Encrypt(item.Item3));
+                        upd.Parameters.AddWithValue("@Email", SecurityHelper.Encrypt(item.Item4));
+                        upd.Parameters.AddWithValue("@PhoneHash", hash);
+                        upd.Parameters.AddWithValue("@Id", item.Item1);
+                        upd.ExecuteNonQuery();
+                    }
+                }
+
+                var accountsToEncrypt = new List<Tuple<int, string, string, string, string, string>>();
+                using (var cmd = new SqlCommand("SELECT Id, Username, FullName, Phone, Email, PhoneHash FROM BotAccounts", conn, tx))
+                using (var reader = cmd.ExecuteReader())
+                {
+                    while (reader.Read())
+                    {
+                        int id = Convert.ToInt32(reader["Id"]);
+                        string username = reader["Username"]?.ToString() ?? "";
+                        string fullName = reader["FullName"]?.ToString() ?? "";
+                        string phone = reader["Phone"]?.ToString() ?? "";
+                        string email = reader["Email"]?.ToString() ?? "";
+                        string phoneHash = reader["PhoneHash"]?.ToString() ?? "";
+
+                        bool needsUpdate = (!string.IsNullOrEmpty(fullName) && !fullName.StartsWith("ENC:", StringComparison.Ordinal))
+                            || (!string.IsNullOrEmpty(phone) && !phone.StartsWith("ENC:", StringComparison.Ordinal))
+                            || (!string.IsNullOrEmpty(email) && !email.StartsWith("ENC:", StringComparison.Ordinal))
+                            || (!string.IsNullOrEmpty(phone) && string.IsNullOrEmpty(phoneHash));
+
+                        if (needsUpdate)
+                        {
+                            accountsToEncrypt.Add(Tuple.Create(id, username, fullName, phone, email, phoneHash));
+                        }
+                    }
+                }
+
+                foreach (var item in accountsToEncrypt)
+                {
+                    string plainPhone = SecurityHelper.Decrypt(item.Item4);
+                    string hash = string.IsNullOrEmpty(item.Item6) ? SecurityHelper.ComputePhoneHash(plainPhone) : item.Item6;
+                    string safeUsername = string.IsNullOrEmpty(hash) ? item.Item2 : hash;
+
+                    using (var upd = new SqlCommand("UPDATE BotAccounts SET Username = @User, FullName = @Name, Phone = @Phone, Email = @Email, PhoneHash = @PhoneHash WHERE Id = @Id", conn, tx))
+                    {
+                        upd.Parameters.AddWithValue("@User", safeUsername);
+                        upd.Parameters.AddWithValue("@Name", SecurityHelper.Encrypt(item.Item3));
+                        upd.Parameters.AddWithValue("@Phone", SecurityHelper.Encrypt(item.Item4));
+                        upd.Parameters.AddWithValue("@Email", SecurityHelper.Encrypt(item.Item5));
+                        upd.Parameters.AddWithValue("@PhoneHash", hash);
+                        upd.Parameters.AddWithValue("@Id", item.Item1);
+                        upd.ExecuteNonQuery();
+                    }
+                }
+
+                var reviewsToEncrypt = new List<Tuple<int, string, string>>();
+                using (var cmd = new SqlCommand("SELECT Id, ClientName, Comment FROM Reviews", conn, tx))
+                using (var reader = cmd.ExecuteReader())
+                {
+                    while (reader.Read())
+                    {
+                        int id = Convert.ToInt32(reader["Id"]);
+                        string name = reader["ClientName"]?.ToString() ?? "";
+                        string comment = reader["Comment"]?.ToString() ?? "";
+
+                        if ((!string.IsNullOrEmpty(name) && !name.StartsWith("ENC:", StringComparison.Ordinal))
+                            || (!string.IsNullOrEmpty(comment) && !comment.StartsWith("ENC:", StringComparison.Ordinal)))
+                        {
+                            reviewsToEncrypt.Add(Tuple.Create(id, name, comment));
+                        }
+                    }
+                }
+
+                foreach (var item in reviewsToEncrypt)
+                {
+                    using (var upd = new SqlCommand("UPDATE Reviews SET ClientName = @Name, Comment = @Comment WHERE Id = @Id", conn, tx))
+                    {
+                        upd.Parameters.AddWithValue("@Name", SecurityHelper.Encrypt(item.Item2));
+                        upd.Parameters.AddWithValue("@Comment", SecurityHelper.Encrypt(item.Item3));
+                        upd.Parameters.AddWithValue("@Id", item.Item1);
+                        upd.ExecuteNonQuery();
+                    }
+                }
+
+                var msgsToEncrypt = new List<Tuple<int, string>>();
+                using (var cmd = new SqlCommand("SELECT Id, MessageText FROM BotChatMessages", conn, tx))
+                using (var reader = cmd.ExecuteReader())
+                {
+                    while (reader.Read())
+                    {
+                        int id = Convert.ToInt32(reader["Id"]);
+                        string msg = reader["MessageText"]?.ToString() ?? "";
+                        if (!string.IsNullOrEmpty(msg) && !msg.StartsWith("ENC:", StringComparison.Ordinal))
+                        {
+                            msgsToEncrypt.Add(Tuple.Create(id, msg));
+                        }
+                    }
+                }
+
+                foreach (var item in msgsToEncrypt)
+                {
+                    using (var upd = new SqlCommand("UPDATE BotChatMessages SET MessageText = @Msg WHERE Id = @Id", conn, tx))
+                    {
+                        upd.Parameters.AddWithValue("@Msg", SecurityHelper.Encrypt(item.Item2));
+                        upd.Parameters.AddWithValue("@Id", item.Item1);
+                        upd.ExecuteNonQuery();
+                    }
+                }
+
+                tx.Commit();
             }
         }
 

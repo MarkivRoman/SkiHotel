@@ -168,9 +168,9 @@ namespace SkiHotel.Services
             {
                 Id = Convert.ToInt32(reader["Id"]),
                 CreatedAt = createdAt,
-                ClientName = reader["ClientName"]?.ToString() ?? "",
-                Phone = reader["Phone"]?.ToString() ?? "",
-                Email = reader["Email"]?.ToString() ?? "",
+                ClientName = SecurityHelper.Decrypt(reader["ClientName"]?.ToString() ?? ""),
+                Phone = SecurityHelper.Decrypt(reader["Phone"]?.ToString() ?? ""),
+                Email = SecurityHelper.Decrypt(reader["Email"]?.ToString() ?? ""),
                 HasEquipment = reader["HasEquipment"]?.ToString() ?? "No",
                 Weight = reader["Weight"]?.ToString() ?? "",
                 Height = reader["Height"]?.ToString() ?? "",
@@ -257,17 +257,18 @@ namespace SkiHotel.Services
                 conn.Open();
                 string query = @"
     INSERT INTO Orders 
-    (CreatedAt, ClientName, Phone, Email, HasEquipment, Weight, Height, ShoeSize, SkillLevel, Skis, Boots, Poles, SkiPassDays, HotelRoom, Breakfast, Sauna, TotalPrice, Status, BotChatId, CheckInDate, CheckOutDate, GuaranteedCheckInTime, PrepaymentAmount, IsAdvanceBooking, PaidOnline, PaidCash, PaymentMethod) 
+    (CreatedAt, ClientName, Phone, PhoneHash, Email, HasEquipment, Weight, Height, ShoeSize, SkillLevel, Skis, Boots, Poles, SkiPassDays, HotelRoom, Breakfast, Sauna, TotalPrice, Status, BotChatId, CheckInDate, CheckOutDate, GuaranteedCheckInTime, PrepaymentAmount, IsAdvanceBooking, PaidOnline, PaidCash, PaymentMethod) 
     VALUES 
-    (@CreatedAt, @ClientName, @Phone, @Email, @HasEquipment, @Weight, @Height, @ShoeSize, @SkillLevel, @Skis, @Boots, @Poles, @SkiPassDays, @HotelRoom, @Breakfast, @Sauna, @TotalPrice, @Status, @BotChatId, @CheckInDate, @CheckOutDate, @GuaranteedCheckInTime, @PrepaymentAmount, @IsAdvanceBooking, @PaidOnline, @PaidCash, @PaymentMethod);
+    (@CreatedAt, @ClientName, @Phone, @PhoneHash, @Email, @HasEquipment, @Weight, @Height, @ShoeSize, @SkillLevel, @Skis, @Boots, @Poles, @SkiPassDays, @HotelRoom, @Breakfast, @Sauna, @TotalPrice, @Status, @BotChatId, @CheckInDate, @CheckOutDate, @GuaranteedCheckInTime, @PrepaymentAmount, @IsAdvanceBooking, @PaidOnline, @PaidCash, @PaymentMethod);
     SELECT SCOPE_IDENTITY();";
 
                 using (var cmd = new SqlCommand(query, conn))
                 {
                     cmd.Parameters.AddWithValue("@CreatedAt", order.CreatedAt);
-                    cmd.Parameters.AddWithValue("@ClientName", order.ClientName ?? "");
-                    cmd.Parameters.AddWithValue("@Phone", order.Phone ?? "");
-                    cmd.Parameters.AddWithValue("@Email", order.Email ?? "");
+                    cmd.Parameters.AddWithValue("@ClientName", SecurityHelper.Encrypt(order.ClientName ?? ""));
+                    cmd.Parameters.AddWithValue("@Phone", SecurityHelper.Encrypt(order.Phone ?? ""));
+                    cmd.Parameters.AddWithValue("@PhoneHash", SecurityHelper.ComputePhoneHash(order.Phone));
+                    cmd.Parameters.AddWithValue("@Email", SecurityHelper.Encrypt(order.Email ?? ""));
                     cmd.Parameters.AddWithValue("@HasEquipment", order.HasEquipment ?? "No");
                     cmd.Parameters.AddWithValue("@Weight", order.Weight ?? "");
                     cmd.Parameters.AddWithValue("@Height", order.Height ?? "");
