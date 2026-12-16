@@ -131,6 +131,8 @@ namespace SkiHotel
         public int? LoggedInAccountId { get; set; }
         public string Step { get; set; } = "None";
         public DraftOrder Draft { get; set; } = new DraftOrder();
+        public int PendingReviewRating { get; set; } = 5;
+        public string ReviewEditMode { get; set; } = "All";
     }
 
     public class TelegramBotHandler
@@ -623,11 +625,14 @@ namespace SkiHotel
                 case "UpdateParams": return isUk ? "✏️ Змінити параметри" : "✏️ Update Parameters";
                 case "OrderInfo": return isUk ? "📄 Інформація про замовлення" : "📄 Order Information";
                 case "Order": return isUk ? "⛷️ Замовити" : "⛷️ Order";
+                case "Review": return isUk ? "⭐ Відгук" : "⭐ Review";
                 case "ContactAdmin": return isUk ? "💬 Написати адміністратору" : "💬 Message Administrator";
                 case "Logout": return isUk ? "🚪 Відв'язати номер" : "🚪 Unlink Phone";
 
                 case "Yes": return isUk ? "✅ Так" : "✅ Yes";
                 case "No": return isUk ? "❌ Ні" : "❌ No";
+                case "Cancel": return isUk ? "Скасувати" : "Cancel";
+                case "SkipComment": return isUk ? "Без коментаря" : "No comment";
                 case "OwnEquip": return isUk ? "🎿 Власне спорядження" : "🎿 Own Equipment";
                 case "RentEquip": return isUk ? "🏂 Прокат спорядження (+800 грн)" : "🏂 Rent Equipment (+800 UAH)";
                 case "Today": return isUk ? "Сьогодні" : "Today";
@@ -709,14 +714,191 @@ namespace SkiHotel
             {
                 new KeyboardButton[] { GetBtn(lang, "ViewParams"), GetBtn(lang, "UpdateParams") },
                 new KeyboardButton[] { GetBtn(lang, "Order"), GetBtn(lang, "OrderInfo") },
-                new KeyboardButton[] { GetBtn(lang, "ContactAdmin"), GetBtn(lang, "Language") },
-                new KeyboardButton[] { GetBtn(lang, "Logout") }
+                new KeyboardButton[] { GetBtn(lang, "Review"), GetBtn(lang, "ContactAdmin") },
+                new KeyboardButton[] { GetBtn(lang, "Language"), GetBtn(lang, "Logout") }
             })
             {
                 ResizeKeyboard = true
             };
 
             await bot.SendMessage(chatId, messageText, parseMode: ParseMode.Markdown, replyMarkup: keyboard, cancellationToken: ct);
+        }
+
+        private static string EscapeMarkdown(string value)
+        {
+            if (string.IsNullOrEmpty(value)) return "";
+            return value
+                .Replace("\\", "\\\\")
+                .Replace("_", "\\_")
+                .Replace("*", "\\*")
+                .Replace("`", "\\`")
+                .Replace("[", "\\[");
+        }
+
+        private static bool TryParseReviewRating(string input, out int rating)
+        {
+            rating = 0;
+            if (string.IsNullOrWhiteSpace(input)) return false;
+
+            string trimmed = input.Trim();
+            if (int.TryParse(trimmed, out int exact) && exact >= 1 && exact <= 5)
+            {
+                rating = exact;
+                return true;
+            }
+
+            if (trimmed.Length >= 1 && char.IsDigit(trimmed[0]))
+            {
+                int first = trimmed[0] - '0';
+                if (first >= 1 && first <= 5 && (trimmed.Length == 1 || trimmed.Contains("★")))
+                {
+                    rating = first;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static async Task SendReviewRatingKeyboard(ITelegramBotClient bot, long chatId, string lang, string prompt, CancellationToken ct)
+        {
+            var keyboard = new ReplyKeyboardMarkup(new[]
+            {
+                new KeyboardButton[] { "5 ★", "4 ★", "3 ★" },
+                new KeyboardButton[] { "2 ★", "1 ★", GetBtn(lang, "Cancel") }
+            })
+            {
+                ResizeKeyboard = true,
+                OneTimeKeyboard = true
+            };
+
+            await bot.SendMessage(chatId, prompt, parseMode: ParseMode.Markdown, replyMarkup: keyboard, cancellationToken: ct);
+        }
+
+        private static async Task SendReviewCommentKeyboard(ITelegramBotClient bot, long chatId, string lang, string prompt, bool showSkip, CancellationToken ct)
+        {
+            var rows = showSkip
+                ? new[] { new KeyboardButton[] { GetBtn(lang, "SkipComment"), GetBtn(lang, "Cancel") } }
+                : new[] { new KeyboardButton[] { GetBtn(lang, "Cancel") } };
+
+            var keyboard = new ReplyKeyboardMarkup(rows)
+            {
+                ResizeKeyboard = true,
+                OneTimeKeyboard = true
+            };
+
+            await bot.SendMessage(chatId, prompt, parseMode: ParseMode.Markdown, replyMarkup: keyboard, cancellationToken: ct);
+        }
+
+        private static async Task OpenReviewMenuAsync(ITelegramBotClient bot, BotSession session, BotAccount account, CancellationToken ct)
+        {
+            long chatId = session.ChatId;
+            string lang = session.Language ?? "uk";
+            bool isUk = lang != "en";
+            string phoneHash = SecurityHelper.ComputePhoneHash(account.Phone);
+            Review existing = ReviewService.GetReviewByBotUser(account.Id, chatId, phoneHash);
+
+            if (existing == null)
+            {
+                session.ReviewEditMode = "All";
+                session.Step = "ReviewRating";
+                string prompt = isUk
+                    ? "*Відгук про SkiHotel*\n\nОдин користувач може залишити 1 відгук із можливістю подальшого редагування.\n\nОберіть оцінку від 1 до 5:"
+                    : "*SkiHotel Review*\n\nEach user can submit 1 review and edit it at any time.\n\nSelect a rating from 1 to 5:";
+                await SendReviewRatingKeyboard(bot, chatId, lang, prompt, ct);
+                return;
+            }
+
+            session.Step = "None";
+            int clamped = Math.Max(1, Math.Min(5, existing.Rating));
+            string stars = new string('★', clamped) + new string('☆', 5 - clamped);
+            string commentDisplay = string.IsNullOrWhiteSpace(existing.Comment)
+                ? (isUk ? "Без коментаря" : "No comment")
+                : EscapeMarkdown(existing.Comment.Trim());
+            string dateDisplay = existing.UpdatedAt.HasValue
+                ? (isUk ? $"{existing.CreatedAt:dd.MM.yyyy HH:mm} (оновлено {existing.UpdatedAt.Value:dd.MM.yyyy HH:mm})" : $"{existing.CreatedAt:dd.MM.yyyy HH:mm} (edited {existing.UpdatedAt.Value:dd.MM.yyyy HH:mm})")
+                : existing.CreatedAt.ToString("dd.MM.yyyy HH:mm");
+
+            string body = isUk
+                ? $"*Ваш відгук про SkiHotel*\n\n" +
+                  $"Оцінка: *{clamped}/5* ({stars})\n" +
+                  $"Коментар: {commentDisplay}\n" +
+                  $"Дата: {dateDisplay}\n\n" +
+                  $"Один користувач може мати 1 відгук. Оберіть дію для редагування:"
+                : $"*Your SkiHotel Review*\n\n" +
+                  $"Rating: *{clamped}/5* ({stars})\n" +
+                  $"Comment: {commentDisplay}\n" +
+                  $"Date: {dateDisplay}\n\n" +
+                  $"Each user is limited to 1 review. Select an option to edit it:";
+
+            var inline = new InlineKeyboardMarkup(new[]
+            {
+                new[] { InlineKeyboardButton.WithCallbackData(isUk ? "Змінити оцінку і текст" : "Edit rating & comment", "review_edit_all") },
+                new[]
+                {
+                    InlineKeyboardButton.WithCallbackData(isUk ? "Змінити оцінку" : "Change rating", "review_edit_rating"),
+                    InlineKeyboardButton.WithCallbackData(isUk ? "Змінити текст" : "Change comment", "review_edit_comment")
+                }
+            });
+
+            await bot.SendMessage(chatId, body, parseMode: ParseMode.Markdown, replyMarkup: inline, cancellationToken: ct);
+        }
+
+        private static async Task SaveAndNotifyBotReviewAsync(
+            ITelegramBotClient bot,
+            BotSession session,
+            BotAccount account,
+            int rating,
+            string comment,
+            CancellationToken ct)
+        {
+            long chatId = session.ChatId;
+            string lang = session.Language ?? "uk";
+            bool isUk = lang != "en";
+            string phoneHash = SecurityHelper.ComputePhoneHash(account.Phone);
+            string clientName = string.IsNullOrWhiteSpace(account.FullName) ? account.Phone : account.FullName.Trim();
+
+            Review saved = ReviewService.SaveOrUpdateBotReview(
+                account.Id,
+                chatId,
+                phoneHash,
+                clientName,
+                rating,
+                comment,
+                out bool isUpdated
+            );
+
+            session.Step = "None";
+
+            string stars = new string('★', saved.Rating) + new string('☆', 5 - saved.Rating);
+            string commentDisplay = string.IsNullOrWhiteSpace(saved.Comment)
+                ? (isUk ? "Без коментаря" : "No comment")
+                : EscapeMarkdown(saved.Comment.Trim());
+
+            string confirmText = isUk
+                ? $"*{(isUpdated ? "Відгук оновлено." : "Відгук збережено.")}*\n\n" +
+                  $"Оцінка: *{saved.Rating}/5* ({stars})\n" +
+                  $"Коментар: {commentDisplay}"
+                : $"*{(isUpdated ? "Review updated." : "Review submitted.")}*\n\n" +
+                  $"Rating: *{saved.Rating}/5* ({stars})\n" +
+                  $"Comment: {commentDisplay}";
+
+            await SendAccountMenu(bot, chatId, lang, confirmText, ct);
+
+            string adminMsg =
+                $"*{(isUpdated ? "Оновлено відгук" : "Новий відгук")}*\n" +
+                $"Клієнт: {EscapeMarkdown(clientName)}\n" +
+                $"Оцінка: {saved.Rating}/5 ({stars})\n" +
+                $"Коментар: {(string.IsNullOrWhiteSpace(saved.Comment) ? "-" : EscapeMarkdown(saved.Comment.Trim()))}";
+
+            foreach (long adminId in AdminChatIds)
+            {
+                try
+                {
+                    await bot.SendMessage(adminId, adminMsg, parseMode: ParseMode.Markdown, cancellationToken: ct);
+                }
+                catch { }
+            }
         }
 
         private static async Task SendYesNoKeyboard(ITelegramBotClient bot, long chatId, string lang, string prompt, CancellationToken ct)
@@ -998,6 +1180,19 @@ namespace SkiHotel
                         return;
                     }
 
+                    if ((currentSession.Step == "ReviewRating" || currentSession.Step == "ReviewComment")
+                        && (text.Equals("/review", StringComparison.OrdinalIgnoreCase)
+                            || MatchesBtn(text, currentLang, "Review")
+                            || MatchesBtn(text, currentLang, "ViewParams")
+                            || MatchesBtn(text, currentLang, "UpdateParams")
+                            || MatchesBtn(text, currentLang, "Order")
+                            || MatchesBtn(text, currentLang, "OrderInfo")
+                            || MatchesBtn(text, currentLang, "ContactAdmin")
+                            || MatchesBtn(text, currentLang, "Logout")))
+                    {
+                        currentSession.Step = "None";
+                    }
+
                     if (currentSession.Step != "None")
                     {
                         await HandleStepInputAsync(bot, currentSession, text, cancellationToken);
@@ -1073,6 +1268,12 @@ namespace SkiHotel
                             parseMode: ParseMode.Markdown,
                             cancellationToken: cancellationToken
                         );
+                        return;
+                    }
+
+                    if (MatchesBtn(text, currentLang, "Review") || text.Equals("/review", StringComparison.OrdinalIgnoreCase))
+                    {
+                        await OpenReviewMenuAsync(bot, currentSession, account, cancellationToken);
                         return;
                     }
 
@@ -1771,6 +1972,117 @@ namespace SkiHotel
                         await SendPaymentInvoiceAsync(bot, chatId, order, lang, ct);
                         break;
                     }
+
+                case "ReviewRating":
+                    {
+                        if (MatchesBtn(text, lang, "Cancel") || text.Equals("/cancel", StringComparison.OrdinalIgnoreCase))
+                        {
+                            session.Step = "None";
+                            await SendAccountMenu(
+                                bot, chatId, lang,
+                                isUk ? "Дію скасовано." : "Action cancelled.",
+                                ct
+                            );
+                            return;
+                        }
+
+                        if (!TryParseReviewRating(text, out int rating))
+                        {
+                            await SendReviewRatingKeyboard(
+                                bot, chatId, lang,
+                                isUk ? "Вкажіть коректну оцінку числом від 1 до 5 або оберіть кнопку нижче:" : "Please enter a rating from 1 to 5 or choose a button below:",
+                                ct
+                            );
+                            return;
+                        }
+
+                        if (!session.LoggedInAccountId.HasValue)
+                        {
+                            session.Step = "None";
+                            return;
+                        }
+
+                        var acc = GetAccountById(session.LoggedInAccountId.Value);
+                        if (acc == null)
+                        {
+                            session.LoggedInAccountId = null;
+                            session.Step = "None";
+                            return;
+                        }
+
+                        if (session.ReviewEditMode == "RatingOnly")
+                        {
+                            string phoneHash = SecurityHelper.ComputePhoneHash(acc.Phone);
+                            Review existing = ReviewService.GetReviewByBotUser(acc.Id, chatId, phoneHash);
+                            await SaveAndNotifyBotReviewAsync(bot, session, acc, rating, existing?.Comment ?? "", ct);
+                            return;
+                        }
+
+                        session.PendingReviewRating = rating;
+                        session.Step = "ReviewComment";
+                        await SendReviewCommentKeyboard(
+                            bot, chatId, lang,
+                            isUk
+                                ? $"Оцінку *{rating}/5* обрано.\n\nВведіть текст відгуку (до 1000 символів) або натисніть «Без коментаря»:"
+                                : $"Rating *{rating}/5* selected.\n\nEnter your review text (up to 1000 characters) or press «No comment»:",
+                            true,
+                            ct
+                        );
+                        break;
+                    }
+
+                case "ReviewComment":
+                    {
+                        if (MatchesBtn(text, lang, "Cancel") || text.Equals("/cancel", StringComparison.OrdinalIgnoreCase))
+                        {
+                            session.Step = "None";
+                            await SendAccountMenu(
+                                bot, chatId, lang,
+                                isUk ? "Дію скасовано." : "Action cancelled.",
+                                ct
+                            );
+                            return;
+                        }
+
+                        if (!session.LoggedInAccountId.HasValue)
+                        {
+                            session.Step = "None";
+                            return;
+                        }
+
+                        var acc = GetAccountById(session.LoggedInAccountId.Value);
+                        if (acc == null)
+                        {
+                            session.LoggedInAccountId = null;
+                            session.Step = "None";
+                            return;
+                        }
+
+                        bool skipComment = session.ReviewEditMode != "CommentOnly" && MatchesBtn(text, lang, "SkipComment");
+                        string comment = skipComment ? "" : text.Trim();
+
+                        if (comment.Length > 1000)
+                        {
+                            await SendReviewCommentKeyboard(
+                                bot, chatId, lang,
+                                isUk ? "Текст занадто довгий. Скоротіть відгук до 1000 символів:" : "Text is too long. Please keep your review within 1000 characters:",
+                                session.ReviewEditMode != "CommentOnly",
+                                ct
+                            );
+                            return;
+                        }
+
+                        int rating = session.PendingReviewRating;
+                        if (session.ReviewEditMode == "CommentOnly")
+                        {
+                            string phoneHash = SecurityHelper.ComputePhoneHash(acc.Phone);
+                            Review existing = ReviewService.GetReviewByBotUser(acc.Id, chatId, phoneHash);
+                            rating = existing?.Rating ?? 5;
+                        }
+
+                        await SaveAndNotifyBotReviewAsync(bot, session, acc, rating, comment, ct);
+                        break;
+                    }
             }
         }
 
@@ -1833,6 +2145,68 @@ namespace SkiHotel
                     await SendGuestMenu(
                         bot, chatId, selectedLang,
                         selectedLang == "en" ? "Share your phone number to continue:" : "Поділіться номером телефону для продовження:",
+                        cancellationToken
+                    );
+                }
+                return;
+            }
+
+            if (callbackQuery.Data.StartsWith("review_edit_"))
+            {
+                await bot.AnswerCallbackQuery(callbackQuery.Id, cancellationToken: cancellationToken);
+                try { await bot.EditMessageReplyMarkup(chatId, messageId, replyMarkup: null, cancellationToken: cancellationToken); } catch { }
+
+                if (!session.LoggedInAccountId.HasValue)
+                {
+                    var linked = GetAccountByChatId(chatId);
+                    if (linked != null)
+                    {
+                        session.LoggedInAccountId = linked.Id;
+                        session.Language = linked.Language ?? "uk";
+                    }
+                }
+
+                string lang = session.Language ?? "uk";
+                bool isUk = lang != "en";
+
+                if (!session.LoggedInAccountId.HasValue)
+                {
+                    await SendGuestMenu(
+                        bot, chatId, lang,
+                        isUk ? "Поділіться номером телефону для продовження:" : "Share your phone number to continue:",
+                        cancellationToken
+                    );
+                    return;
+                }
+
+                if (callbackQuery.Data == "review_edit_all")
+                {
+                    session.ReviewEditMode = "All";
+                    session.Step = "ReviewRating";
+                    await SendReviewRatingKeyboard(
+                        bot, chatId, lang,
+                        isUk ? "Оберіть нову оцінку від 1 до 5:" : "Select a new rating from 1 to 5:",
+                        cancellationToken
+                    );
+                }
+                else if (callbackQuery.Data == "review_edit_rating")
+                {
+                    session.ReviewEditMode = "RatingOnly";
+                    session.Step = "ReviewRating";
+                    await SendReviewRatingKeyboard(
+                        bot, chatId, lang,
+                        isUk ? "Оберіть нову оцінку від 1 до 5:" : "Select a new rating from 1 to 5:",
+                        cancellationToken
+                    );
+                }
+                else if (callbackQuery.Data == "review_edit_comment")
+                {
+                    session.ReviewEditMode = "CommentOnly";
+                    session.Step = "ReviewComment";
+                    await SendReviewCommentKeyboard(
+                        bot, chatId, lang,
+                        isUk ? "Введіть новий текст відгуку (до 1000 символів):" : "Enter your updated review comment (up to 1000 characters):",
+                        false,
                         cancellationToken
                     );
                 }

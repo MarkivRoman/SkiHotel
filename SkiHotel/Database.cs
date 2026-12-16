@@ -187,8 +187,7 @@ namespace SkiHotel
                     ALTER TABLE Orders ALTER COLUMN Email NVARCHAR(MAX);
                     ALTER TABLE BotAccounts ALTER COLUMN FullName NVARCHAR(MAX) NULL;
                     ALTER TABLE BotAccounts ALTER COLUMN Phone NVARCHAR(MAX) NULL;
-                    ALTER TABLE BotAccounts ALTER COLUMN Email NVARCHAR(MAX) NULL;
-                    ALTER TABLE Reviews ALTER COLUMN ClientName NVARCHAR(MAX);";
+                    ALTER TABLE BotAccounts ALTER COLUMN Email NVARCHAR(MAX) NULL;";
                 ExecuteNonQuery(conn, addPaymentTrackingColumns);
 
                 string createReviewsTable = @"
@@ -197,12 +196,37 @@ namespace SkiHotel
                     CREATE TABLE Reviews (
                         Id INT IDENTITY(1,1) PRIMARY KEY,
                         CreatedAt DATETIME NOT NULL,
+                        UpdatedAt DATETIME NULL,
                         ClientName NVARCHAR(MAX),
                         Rating INT,
-                        Comment NVARCHAR(MAX)
+                        Comment NVARCHAR(MAX),
+                        BotAccountId INT NULL,
+                        BotChatId BIGINT NULL,
+                        PhoneHash NVARCHAR(64) NULL
                     );
                 END";
                 ExecuteNonQuery(conn, createReviewsTable);
+
+                string addReviewColumns = @"
+                    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('Reviews') AND name = 'UpdatedAt')
+                    BEGIN
+                        ALTER TABLE Reviews ADD UpdatedAt DATETIME NULL;
+                    END
+                    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('Reviews') AND name = 'BotAccountId')
+                    BEGIN
+                        ALTER TABLE Reviews ADD BotAccountId INT NULL;
+                    END
+                    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('Reviews') AND name = 'BotChatId')
+                    BEGIN
+                        ALTER TABLE Reviews ADD BotChatId BIGINT NULL;
+                    END
+                    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('Reviews') AND name = 'PhoneHash')
+                    BEGIN
+                        ALTER TABLE Reviews ADD PhoneHash NVARCHAR(64) NULL;
+                    END
+                    ALTER TABLE Reviews ALTER COLUMN ClientName NVARCHAR(MAX);
+                    ALTER TABLE Reviews ALTER COLUMN Comment NVARCHAR(MAX);";
+                ExecuteNonQuery(conn, addReviewColumns);
 
                 string createEquipmentTable = @"
                     IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'EquipmentInventory')

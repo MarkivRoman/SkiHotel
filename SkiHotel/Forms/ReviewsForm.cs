@@ -37,7 +37,12 @@ namespace SkiHotel.Forms
             Theme.EnableDoubleBuffer(this);
             SetupUI();
             LocalizationManager.LanguageChanged += ApplyLanguage;
-            this.FormClosed += (s, e) => LocalizationManager.LanguageChanged -= ApplyLanguage;
+            ReviewService.ReviewsChanged += OnReviewsChanged;
+            this.FormClosed += (s, e) =>
+            {
+                LocalizationManager.LanguageChanged -= ApplyLanguage;
+                ReviewService.ReviewsChanged -= OnReviewsChanged;
+            };
             LoadReviews();
             ApplyLanguage();
         }
@@ -79,7 +84,8 @@ namespace SkiHotel.Forms
                 Text = "0 reviews",
                 Font = Theme.FontSmall(9.5f),
                 ForeColor = Theme.TextSecondary,
-                Location = new Point(28, 108),
+                Location = new Point(28, 106),
+                MaximumSize = new Size(340, 36),
                 AutoSize = true
             };
 
@@ -97,13 +103,13 @@ namespace SkiHotel.Forms
                     Text = $"{stars} ★",
                     Font = Theme.FontSmallBold(8.5f),
                     ForeColor = Theme.TextSecondary,
-                    Location = new Point(210, y),
+                    Location = new Point(385, y),
                     Size = new Size(34, 18)
                 };
 
                 ModernProgressBar bar = new ModernProgressBar
                 {
-                    Location = new Point(250, y + 4),
+                    Location = new Point(425, y + 4),
                     Size = new Size(280, 10),
                     Maximum = 100,
                     Value = 0,
@@ -115,7 +121,7 @@ namespace SkiHotel.Forms
                     Text = "0",
                     Font = Theme.FontSmall(8.5f),
                     ForeColor = Theme.TextMuted,
-                    Location = new Point(540, y),
+                    Location = new Point(715, y),
                     Size = new Size(46, 18)
                 };
 
@@ -217,6 +223,17 @@ namespace SkiHotel.Forms
             DisplayFilteredReviews();
         }
 
+        private void OnReviewsChanged()
+        {
+            if (IsDisposed) return;
+            if (InvokeRequired)
+            {
+                try { BeginInvoke(new Action(LoadReviews)); } catch { }
+                return;
+            }
+            LoadReviews();
+        }
+
         private void LoadReviews()
         {
             allReviews = ReviewService.GetAllReviews();
@@ -245,7 +262,7 @@ namespace SkiHotel.Forms
             double pct = (avgScore / 5.0) * 100.0;
             int filledStars = Math.Max(0, Math.Min(5, (int)Math.Round(avgScore)));
 
-            lblBigScore.Text = $"{avgScore:0.1}";
+            lblBigScore.Text = avgScore.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
             lblBigStars.Text = new string('★', filledStars) + new string('☆', 5 - filledStars);
             lblReviewCount.Text = isUk
                 ? $"Кількість відгуків: {allReviews.Count} | Індекс задоволеності: {pct:0}%"
@@ -278,7 +295,10 @@ namespace SkiHotel.Forms
                     (r.Comment ?? "").ToLower().Contains(q));
             }
 
-            var filtered = query.OrderByDescending(r => r.Id).ToList();
+            var filtered = query
+                .OrderByDescending(r => r.UpdatedAt ?? r.CreatedAt)
+                .ThenByDescending(r => r.Id)
+                .ToList();
 
             panelReviewsContainer.SuspendLayout();
             panelReviewsContainer.Controls.Clear();
@@ -383,13 +403,17 @@ namespace SkiHotel.Forms
                 Size = new Size(122, 22)
             };
 
+            string dateText = review.UpdatedAt.HasValue
+                ? (isUk ? $"Оновлено: {review.UpdatedAt.Value:dd.MM.yyyy HH:mm}" : $"Edited: {review.UpdatedAt.Value:dd.MM.yyyy HH:mm}")
+                : review.CreatedAt.ToString("dd.MM.yyyy HH:mm");
+
             Label lblDate = new Label
             {
-                Text = review.CreatedAt.ToString("dd.MM.yyyy HH:mm"),
+                Text = dateText,
                 Font = Theme.FontSmall(8.5f),
                 ForeColor = Theme.TextMuted,
-                Location = new Point(cardW - 180, 18),
-                Size = new Size(160, 18),
+                Location = new Point(cardW - 230, 18),
+                Size = new Size(210, 18),
                 TextAlign = ContentAlignment.MiddleRight,
                 Anchor = AnchorStyles.Top | AnchorStyles.Right
             };

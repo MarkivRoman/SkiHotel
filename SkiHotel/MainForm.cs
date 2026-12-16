@@ -631,7 +631,7 @@ namespace SkiHotel
                 if (reviews.Count > 0)
                 {
                     double avg = reviews.Average(r => r.Rating);
-                    lblKpiRatingVal.Text = $"{avg:0.1} ★";
+                    lblKpiRatingVal.Text = $"{avg.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} ★";
                     lblKpiRatingSub.Text = isUk ? $"За результатами {reviews.Count} відгуків" : $"Based on {reviews.Count} reviews";
                 }
                 else

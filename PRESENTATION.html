@@ -1,0 +1,2136 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Презентація проєкту — SKI HOTEL</title>
+  <link rel="icon" type="image/png" href="docs/brand/app_icon.png" />
+  <style>
+    :root {
+      --bg-canvas: #F3F6FA;
+      --bg-card: #FFFFFF;
+      --bg-subtle: #F8FAFC;
+      --bg-hover: #EEF4FC;
+      --navy-deep: #0F1E33;
+      --navy-surface: #182C48;
+      --navy-hover: #1E385A;
+      --primary: #1D6FE8;
+      --primary-hover: #155CC5;
+      --primary-soft: #E8F2FE;
+      --success: #16A34A;
+      --success-soft: #DCFCE7;
+      --warning: #D97706;
+      --warning-soft: #FEF3C7;
+      --danger: #DC2626;
+      --danger-soft: #FEE2E2;
+      --border: #DCE4EE;
+      --border-strong: #C4D0E0;
+      --text-primary: #0F172A;
+      --text-secondary: #475569;
+      --text-muted: #94A3B8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #091322;
+      color: var(--text-primary);
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .stage-viewport {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding-bottom: 58px;
+      position: relative;
+    }
+
+    .deck-scaler {
+      width: 1280px;
+      height: 720px;
+      position: relative;
+      transform-origin: center center;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55);
+      border-radius: 10px;
+      overflow: hidden;
+      background: var(--bg-canvas);
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      width: 1280px;
+      height: 720px;
+      display: none;
+      flex-direction: column;
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      overflow: hidden;
+    }
+
+    .slide.active {
+      display: flex;
+    }
+
+    .slide--dark {
+      background: linear-gradient(135deg, #091425 0%, #0F1E33 55%, #182C48 100%);
+      color: #FFFFFF;
+    }
+
+    .slide-header {
+      height: 78px;
+      padding: 0 44px;
+      background: var(--bg-card);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+
+    .slide-header-left {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .slide-header-kicker {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      color: var(--primary);
+      margin-bottom: 2px;
+    }
+
+    .slide-header-title {
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--navy-deep);
+      line-height: 1.15;
+    }
+
+    .slide-header-right {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .header-logo {
+      height: 36px;
+      width: auto;
+      display: block;
+    }
+
+    .slide-body {
+      flex: 1;
+      padding: 26px 44px 20px 44px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      overflow: hidden;
+    }
+
+    .slide-footer {
+      height: 38px;
+      padding: 0 44px;
+      border-top: 1px solid var(--border);
+      background: var(--bg-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .slide--dark .slide-footer {
+      border-top-color: rgba(255, 255, 255, 0.12);
+      background: rgba(9, 20, 37, 0.55);
+      color: rgba(226, 232, 240, 0.65);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      height: 100%;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+    }
+
+    .grid-2-3 {
+      display: grid;
+      grid-template-columns: 0.95fr 1.35fr;
+      gap: 22px;
+      height: 100%;
+      min-height: 0;
+    }
+
+    .grid-3-2 {
+      display: grid;
+      grid-template-columns: 1.35fr 0.95fr;
+      gap: 22px;
+      height: 100%;
+      min-height: 0;
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px 22px;
+      box-shadow: 0 2px 8px rgba(15, 30, 51, 0.04);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 0;
+    }
+
+    .card--navy {
+      background: var(--navy-deep);
+      border-color: var(--navy-surface);
+      color: #FFFFFF;
+    }
+
+    .card--soft {
+      background: var(--bg-subtle);
+    }
+
+    .card-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--navy-deep);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .card--navy .card-title {
+      color: #FFFFFF;
+    }
+
+    .card-subtitle {
+      font-size: 13px;
+      color: var(--text-secondary);
+      line-height: 1.48;
+    }
+
+    .card--navy .card-subtitle {
+      color: #CBD5E1;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      white-space: nowrap;
+    }
+
+    .pill--blue { background: var(--primary-soft); color: var(--primary); }
+    .pill--green { background: var(--success-soft); color: var(--success); }
+    .pill--amber { background: var(--warning-soft); color: var(--warning); }
+    .pill--red { background: var(--danger-soft); color: var(--danger); }
+    .pill--navy { background: var(--navy-deep); color: #FFFFFF; }
+    .pill--glass { background: rgba(255, 255, 255, 0.12); color: #E2E8F0; border: 1px solid rgba(255, 255, 255, 0.2); }
+
+    .accent-bar {
+      width: 4px;
+      height: 18px;
+      border-radius: 3px;
+      background: var(--primary);
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    .clean-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .clean-list li {
+      position: relative;
+      padding-left: 18px;
+      font-size: 13.5px;
+      line-height: 1.45;
+      color: var(--text-secondary);
+    }
+
+    .clean-list li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 7px;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--primary);
+    }
+
+    .clean-list strong {
+      color: var(--text-primary);
+    }
+
+    .card--navy .clean-list li {
+      color: #CBD5E1;
+    }
+
+    .card--navy .clean-list strong {
+      color: #FFFFFF;
+    }
+
+    .mono {
+      font-family: "Cascadia Code", Consolas, "Courier New", monospace;
+      font-size: 12px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      padding: 1px 6px;
+      border-radius: 5px;
+      color: var(--navy-deep);
+    }
+
+    .card--navy .mono {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: rgba(255, 255, 255, 0.16);
+      color: #93C5FD;
+    }
+
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+    }
+
+    .kpi-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .kpi-val {
+      font-size: 24px;
+      font-weight: 800;
+      color: var(--navy-deep);
+      line-height: 1.1;
+    }
+
+    .kpi-lbl {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    table.data-tbl {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+
+    table.data-tbl th {
+      text-align: left;
+      padding: 8px 10px;
+      background: var(--bg-subtle);
+      color: var(--navy-deep);
+      font-weight: 700;
+      border-bottom: 1.5px solid var(--border);
+      font-size: 12px;
+    }
+
+    table.data-tbl td {
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--border);
+      color: var(--text-secondary);
+      vertical-align: top;
+    }
+
+    table.data-tbl tr:last-child td {
+      border-bottom: none;
+    }
+
+    /* Slide 1 cover layout */
+    .cover-wrap {
+      flex: 1;
+      padding: 52px 72px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      z-index: 2;
+    }
+
+    .cover-bg-svg {
+      position: absolute;
+      right: -30px;
+      bottom: -20px;
+      width: 680px;
+      height: 520px;
+      opacity: 0.12;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .cover-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .cover-logo {
+      height: 112px;
+      width: auto;
+      display: block;
+    }
+
+    .cover-main {
+      max-width: 820px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .cover-title {
+      font-size: 46px;
+      font-weight: 800;
+      line-height: 1.12;
+      letter-spacing: -0.6px;
+      color: #FFFFFF;
+    }
+
+    .cover-title span {
+      color: #60A5FA;
+    }
+
+    .cover-desc {
+      font-size: 18px;
+      line-height: 1.52;
+      color: #CBD5E1;
+      max-width: 730px;
+    }
+
+    .cover-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .cover-stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+    }
+
+    .cover-stat {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 10px;
+      padding: 14px 18px;
+    }
+
+    .cover-stat-val {
+      font-size: 20px;
+      font-weight: 800;
+      color: #FFFFFF;
+      margin-bottom: 2px;
+    }
+
+    .cover-stat-lbl {
+      font-size: 12px;
+      color: #94A3B8;
+    }
+
+    /* UML SVG container */
+    .uml-box {
+      flex: 1;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .uml-legend {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 10px 8px 10px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 6px;
+    }
+
+    .legend-items {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Swatches */
+    .swatch-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .swatch-card {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--bg-card);
+    }
+
+    .swatch-color {
+      height: 46px;
+    }
+
+    .swatch-info {
+      padding: 7px 9px;
+      font-size: 11px;
+    }
+
+    .swatch-name {
+      font-weight: 700;
+      color: var(--navy-deep);
+    }
+
+    .swatch-hex {
+      font-family: Consolas, monospace;
+      color: var(--text-secondary);
+      font-size: 10.5px;
+    }
+
+    /* Image preview frames */
+    .img-frame {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      min-height: 0;
+    }
+
+    .img-frame img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      border-radius: 6px;
+    }
+
+    /* Presenter toolbar */
+    .controls-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 58px;
+      background: rgba(15, 30, 51, 0.96);
+      border-top: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 0 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 100;
+      color: #E2E8F0;
+      backdrop-filter: blur(8px);
+    }
+
+    .ctrl-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .ctrl-left img {
+      height: 26px;
+      width: 26px;
+      border-radius: 6px;
+    }
+
+    .ctrl-center {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .ctrl-btn {
+      background: var(--navy-surface);
+      color: #FFFFFF;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 7px;
+      padding: 7px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 0.15s;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .ctrl-btn:hover:not(:disabled) {
+      background: var(--primary);
+      border-color: var(--primary);
+    }
+
+    .ctrl-btn:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+
+    .ctrl-btn--primary {
+      background: var(--primary);
+      border-color: var(--primary);
+    }
+
+    .ctrl-btn--primary:hover {
+      background: var(--primary-hover);
+    }
+
+    .slide-select {
+      background: var(--navy-surface);
+      color: #FFFFFF;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 7px;
+      padding: 7px 10px;
+      font-size: 12.5px;
+      font-family: inherit;
+      max-width: 290px;
+      cursor: pointer;
+    }
+
+    .ctrl-counter {
+      font-size: 13px;
+      font-weight: 700;
+      min-width: 58px;
+      text-align: center;
+      color: #93C5FD;
+    }
+
+    .ctrl-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .progress-track {
+      position: fixed;
+      bottom: 58px;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: rgba(255, 255, 255, 0.08);
+      z-index: 99;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: var(--primary);
+      width: 0%;
+      transition: width 0.25s ease;
+    }
+
+    /* Terminal mockup styling */
+    .app-mock {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      height: 100%;
+      background: var(--bg-canvas);
+      box-shadow: 0 6px 20px rgba(15, 30, 51, 0.08);
+    }
+
+    .mock-sidebar {
+      width: 175px;
+      background: var(--navy-deep);
+      color: #E2E8F0;
+      padding: 14px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .mock-brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 6px 12px 6px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      margin-bottom: 4px;
+      font-weight: 800;
+      font-size: 13px;
+      color: #FFFFFF;
+    }
+
+    .mock-nav {
+      padding: 7px 10px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #94A3B8;
+    }
+
+    .mock-nav.active {
+      background: var(--primary);
+      color: #FFFFFF;
+    }
+
+    .mock-content {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 14px 16px;
+      gap: 10px;
+    }
+
+    .mock-topbar {
+      background: #FFFFFF;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--navy-deep);
+    }
+
+    /* Crypto pipeline box */
+    .crypto-step {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--primary);
+      border-radius: 8px;
+      padding: 12px 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .crypto-step-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--navy-deep);
+    }
+
+    .crypto-step-desc {
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.42;
+    }
+
+    /* Print / PDF 16:9 mode */
+    @page {
+      size: 1280px 720px;
+      margin: 0;
+    }
+
+    @media print {
+      html, body {
+        width: 1280px !important;
+        height: auto !important;
+        overflow: visible !important;
+        background: #FFFFFF !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+
+      .controls-bar,
+      .progress-track {
+        display: none !important;
+      }
+
+      .stage-viewport {
+        display: block !important;
+        width: 1280px !important;
+        height: auto !important;
+        padding: 0 !important;
+      }
+
+      .deck-scaler {
+        width: 1280px !important;
+        height: auto !important;
+        transform: none !important;
+        box-shadow: none !important;
+        border-radius: 0 !important;
+        overflow: visible !important;
+      }
+
+      .slide {
+        position: relative !important;
+        display: flex !important;
+        width: 1280px !important;
+        height: 720px !important;
+        page-break-after: always;
+        break-after: page;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+
+      .slide:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="stage-viewport">
+    <div class="deck-scaler" id="deckScaler">
+
+      <!-- SLIDE 1: COVER -->
+      <section class="slide slide--dark active" data-title="1. Титульний слайд">
+        <svg class="cover-bg-svg" viewBox="0 0 600 460" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M40 420 L250 110 L355 265 L425 170 L570 420 Z" stroke="#60A5FA" stroke-width="3" fill="rgba(29,111,232,0.12)" />
+          <path d="M160 420 L355 215 L455 340 L535 260 L580 420" stroke="#93C5FD" stroke-width="2" />
+          <circle cx="490" cy="95" r="36" stroke="#60A5FA" stroke-width="2" stroke-dasharray="6 6" />
+        </svg>
+
+        <div class="cover-wrap">
+          <div class="cover-top">
+            <img src="docs/brand/logo_dark.png" alt="SKI HOTEL" class="cover-logo" />
+            <div style="display:flex; gap:10px; align-items:center;">
+              <span class="pill pill--glass">Проєкт автоматизації готелю</span>
+              <span class="pill pill--blue" style="background:#1D6FE8; color:#FFFFFF;">C# / WinForms + Telegram</span>
+            </div>
+          </div>
+
+          <div class="cover-main">
+            <div class="cover-title">
+              Інформаційна система управління гірськолижним готелем <span>SKI HOTEL</span>
+            </div>
+            <p class="cover-desc">
+              Гібридна платформа для комплексної автоматизації бронювань, обліку місткості номерного фонду, підбору лижного спорядження, взаємодії через Telegram-бота, онлайн-оплат та криптографічного захисту персональних даних клієнтів.
+            </p>
+            <div class="cover-tags">
+              <span class="pill pill--glass">.NET Framework 4.8</span>
+              <span class="pill pill--glass">Windows Forms Custom UI</span>
+              <span class="pill pill--glass">SQL Server LocalDB</span>
+              <span class="pill pill--glass">Telegram.Bot v22.10.3.3</span>
+              <span class="pill pill--glass">AES-256-CBC + HMAC-SHA256</span>
+            </div>
+          </div>
+
+          <div class="cover-stats">
+            <div class="cover-stat">
+              <div class="cover-stat-val">2 канали</div>
+              <div class="cover-stat-lbl">Термінал адміністратора + Telegram-бот</div>
+            </div>
+            <div class="cover-stat">
+              <div class="cover-stat-val">6 таблиць БД</div>
+              <div class="cover-stat-lbl">SQL Server (SkiHotelDB)</div>
+            </div>
+            <div class="cover-stat">
+              <div class="cover-stat-val">20 місць</div>
+              <div class="cover-stat-lbl">Контроль квоти та дат на 1 рік наперед</div>
+            </div>
+            <div class="cover-stat">
+              <div class="cover-stat-val">AES-256</div>
+              <div class="cover-stat-lbl">Шифрування ПДн і сліпий індекс телефону</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <span>SKI HOTEL — Презентація програмного проєкту</span>
+          <span>Слайд 1 / 12</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 2: PROJECT OVERVIEW -->
+      <section class="slide" data-title="2. Про проєкт та проблематику">
+        <header class="slide-header">
+          <div class="slide-header-left">
+            <span class="accent-bar"></span>
+            <div>
+              <div class="slide-header-kicker">Загальний огляд</div>
+              <h2 class="slide-header-title">Призначення проєкту та ключові завдання</h2>
+            </div>
+          </div>
+          <div class="slide-header-right">
+            <img src="docs/brand/logo_light.png" alt="SKI HOTEL" class="header-logo" />
+          </div>
+        </header>
+
+        <div class="slide-body">
+          <div class="grid-2-3">
+            <div class="card card--navy">
+              <div class="card-title">Мета системи</div>
+              <p class="card-subtitle">
+                Замінити ручний облік бронювань, підбору спорядження та комунікації з гостями на єдину централізовану платформу з миттєвою синхронізацією між рецепцією та Telegram-ботом.
+              </p>
+              <div style="border-top:1px solid rgba(255,255,255,0.14); padding-top:12px; margin-top:4px;">
+                <div style="font-size:13px; font-weight:700; color:#93C5FD; margin-bottom:8px;">Рольовий доступ у терміналі (таблиця Users)</div>
+                <ul class="clean-list">
+                  <li><strong>Markiv</strong> — роль <span class="mono">Admin</span> (повне управління)</li>
+                  <li><strong>Muhalchuk</strong> — роль <span class="mono">User</span> (оператор)</li>
+                  <li><strong>Arendach</strong> — роль <span class="mono">User</span> (оператор)</li>
+                </ul>
+              </div>
+              <div style="border-top:1px solid rgba(255,255,255,0.14); padding-top:12px; margin-top:auto;">
+                <div style="font-size:12.5px; color:#CBD5E1;">
+                  Паролі операторів зберігаються у вигляді <strong>SHA-256</strong> хешів, а вхід у програму контролюється при старті через діалог авторизації в <span class="mono">MainForm</span>.
+                </div>
+              </div>
+            </div>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
+              <div class="card">
+                <div class="card-title"><span class="pill pill--blue">01</span> Бронювання та квота</div>
+                <p class="card-subtitle">
+                  Оформлення поточних і попередніх бронювань строком до 1 року з автоматичним підрахунком вільних місць (ліміт <span class="mono">20</span>), передплатою <span class="mono">50%</span> і правилами заселення з <span class="mono">14:00</span>.
+                </p>
+              </div>
+              <div class="card">
+                <div class="card-title"><span class="pill pill--green">02</span> Спорядження та склад</div>
+                <p class="card-subtitle">
+                  Автоматичний розрахунок довжини лиж, палиць і розміру черевиків за антропометрією гостя (вага, зріст, розмір ноги, рівень підготовки) та облік інвентарю в <span class="mono">EquipmentInventory</span>.
+                </p>
+              </div>
+              <div class="card">
+                <div class="card-title"><span class="pill pill--amber">03</span> Telegram-бот та оплати</div>
+                <p class="card-subtitle">
+                  6-кроковий бот для самостійного замовлення, тестова онлайн-оплата інвойсів, сповіщення про підтвердження та живий двосторонній чат з адміністратором у додатку.
+                </p>
+              </div>
+              <div class="card">
+                <div class="card-title"><span class="pill pill--red">04</span> Захист даних і аналітика</div>
+                <p class="card-subtitle">
+                  Шифрування ПДн клієнтів за алгоритмом <span class="mono">AES-256-CBC</span> + <span class="mono">HMAC-SHA256</span>, фінансовий дашборд за видами оплат (онлайн, готівка, залишок) і статистика відгуків.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <footer class="slide-footer">
+          <span>SKI HOTEL — Про проєкт</span>
+          <span>Слайд 2 / 12</span>
+        </footer>
+      </section>
+
+      <!-- SLIDE 3: ARCHITECTURE & TECH STACK -->
+      <section class="slide" data-title="3. Архітектура системи та БД">
+        <header class="slide-header">
+          <div class="slide-header-left">
+            <span class="accent-bar"></span>
+            <div>
+              <div class="slide-header-kicker">Технічна структура</div>
+              <h2 class="slide-header-title">Багатошарова архітектура та база даних SQL Server</h2>
+            </div>
+          </div>
+          <div class="slide-header-right">
+            <img src="docs/brand/logo_light.png" alt="SKI HOTEL" class="header-logo" />
+          </div>
+        </header>
+
+        <div class="slide-body">
+          <div class="grid-3-2">
+            <!-- SVG Architecture Diagram -->
+            <div class="card" style="padding:14px 16px;">
+              <div class="card-title" style="font-size:15px;">Схема взаємодії шарів системи</div>
+              <svg viewBox="0 0 670 470" style="width:100%; height:100%;" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <marker id="arrBlue" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                    <path d="M0,0 L8,4 L0,8 z" fill="#1D6FE8"/>
+                  </marker>
+                  <marker id="arrDark" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                    <path d="M0,0 L8,4 L0,8 z" fill="#475569"/>
+                  </marker>
+                </defs>
+
+                <!-- Presentation Layer -->
+                <rect x="16" y="14" width="405" height="96" rx="10" fill="#E8F2FE" stroke="#1D6FE8" stroke-width="1.5"/>
+                <text x="28" y="34" font-size="11" font-weight="700" fill="#1D6FE8">ШАР ПРЕЗЕНТАЦІЇ (WinForms + SkiHotel.UI)</text>
+                <rect x="28" y="45" width="118" height="52" rx="7" fill="#FFFFFF" stroke="#C4D0E0"/>
+                <text x="87" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#0F1E33">MainForm</text>
+                <text x="87" y="84" text-anchor="middle" font-size="10.5" fill="#475569">Dashboard &amp; Nav</text>
+
+                <rect x="158" y="45" width="122" height="52" rx="7" fill="#FFFFFF" stroke="#C4D0E0"/>
+                <text x="219" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#0F1E33">Робочі форми</text>
+                <text x="219" y="84" text-anchor="middle" font-size="10" fill="#475569">Order, Clients, Equip</text>
+
+                <rect x="292" y="45" width="118" height="52" rx="7" fill="#FFFFFF" stroke="#C4D0E0"/>
+                <text x="351" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="#0F1E33">UI Kit &amp; i18n</text>
+                <text x="351" y="84" text-anchor="middle" font-size="10" fill="#475569">Theme, UK / EN</text>
+
+                <!-- Bot Layer -->
+                <rect x="444" y="14" width="212" height="96" rx="10" fill="#0F1E33" stroke="#182C48" stroke-width="1.5"/>
+                <text x="550" y="36" text-anchor="middle" font-size="11" font-weight="700" fill="#60A5FA">КАНАЛ TELEGRAM</text>
+                <text x="550" y="62" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">TelegramBotHandler</text>
+                <text x="550" y="82" text-anchor="middle" font-size="10.5" fill="#CBD5E1">6-крокове бронювання</text>
+                <text x="550" y="97" text-anchor="middle" font-size="10.5" fill="#CBD5E1">Payments + Chat Sync</text>
+
+                <!-- Arrow Bot <-> UI -->
+                <line x1="421" y1="62" x2="442" y2="62" stroke="#1D6FE8" stroke-width="2" marker-end="url(#arrBlue)"/>
+
+                <!-- Business Logic Layer -->
+                <rect x="16" y="138" width="640" height="96" rx="10" fill="#FFFFFF" stroke="#C4D0E0" stroke-width="1.5"/>
+                <text x="30" y="159" font-size="11" font-weight="700" fill="#0F1E33">БІЗНЕС-ЛОГІКА ТА МОДЕЛІ (SkiHotel.Services + SkiHotel.Models)</text>
+                <rect x="30" y="170" width="185" height="50" rx="7" fill="#F8FAFC" stroke="#DCE4EE"/>
+                <text x="122" y="191" text-anchor="middle" font-size="12" font-weight="700" fill="#0F1E33">OrderService</text>
+                <text x="122" y="208" text-anchor="middle" font-size="10" fill="#475569">Місткість, дати, оплати, CRUD</text>
+
+                <rect x="235" y="170" width="195" height="50" rx="7" fill="#F8FAFC" stroke="#DCE4EE"/>
+                <text x="332" y="191" text-anchor="middle" font-size="12" font-weight="700" fill="#0F1E33">EquipmentService</text>
+                <text x="332" y="208" text-anchor="middle" font-size="10" fill="#475569">Лижі, палиці, черевики</text>
+
+                <rect x="450" y="170" width="190" height="50" rx="7" fill="#F8FAFC" stroke="#DCE4EE"/>
+                <text x="545" y="191" text-anchor="middle" font-size="12" font-weight="700" fill="#0F1E33">ReviewService</text>
+                <text x="545" y="208" text-anchor="middle" font-size="10" fill="#475569">Відгуки та рейтинги</text>
+
+                <!-- Arrows Presentation/Bot -> Services -->
+                <line x1="219" y1="110" x2="219" y2="136" stroke="#1D6FE8" stroke-width="2" marker-end="url(#arrBlue)"/>
+                <line x1="550" y1="110" x2="550" y2="136" stroke="#1D6FE8" stroke-width="2" marker-end="url(#arrBlue)"/>
+
+                <!-- Security & Data Access Layer -->
+                <rect x="16" y="262" width="640" height="86" rx="10" fill="#FEF3C7" stroke="#D97706" stroke-width="1.5"/>
+                <text x="30" y="283" font-size="11" font-weight="700" fill="#B45309">ДОСТУП ДО ДАНИХ ТА КРИПТОГРАФІЧНИЙ ЗАХИСТ</text>
+                <rect x="30" y="294" width="290" height="42" rx="7" fill="#FFFFFF" stroke="#F59E0B"/>
+                <text x="175" y="313" text-anchor="middle" font-size="12" font-weight="700" fill="#0F1E33">Database</text>
+                <text x="175" y="328" text-anchor="middle" font-size="10" fill="#475569">DDL, автоміграції, EncryptExistingPlaintextData()</text>
+
+                <rect x="340" y="294" width="300" height="42" rx="7" fill="#FFFFFF" stroke="#F59E0B"/>
+                <text x="490" y="313" text-anchor="middle" font-size="12" font-weight="700" fill="#0F1E33">SecurityHelper</text>
+                <text x="490" y="328" text-anchor="middle" font-size="10" fill="#475569">AES-256-CBC + HMAC-SHA256 + SHA-256 + PhoneHash</text>
+
+                <line x1="175" y1="234" x2="175" y2="260" stroke="#475569" stroke-width="2" marker-end="url(#arrDark)"/>
+                <line x1="490" y1="234" x2="490" y2="260" stroke="#475569" stroke-width="2" marker-end="url(#arrDark)"/>
+
+                <!-- SQL Database Layer -->
+                <rect x="16" y="376" width="640" height="78" rx="10" fill="#DCFCE7" stroke="#16A34A" stroke-width="1.5"/>
+                <text x="336" y="403" text-anchor="middle" font-size="14" font-weight="800" fill="#14532D">SQL Server LocalDB — База даних SkiHotelDB</text>
+                <text x="336" y="424" text-anchor="middle" font-size="11.5" fill="#166534">Users | BotAccounts | Orders | Reviews | EquipmentInventory | BotChatMessages</text>
+                <text x="336" y="442" text-anchor="middle" font-size="10.5" fill="#15803D">Провайдер: System.Data.SqlClient 4.9.1 (рядок підключення (localdb)\MSSQLLocalDB)</text>
+
+                <line x1="336" y1="348" x2="336" y2="374" stroke="#475569" stroke-width="2" marker-end="url(#arrDark)"/>
+              </svg>
+            </div>
+
+            <!-- Right column: 6 SQL tables & dependencies -->
+            <div style="display:flex; flex-direction:column; gap:14px;">
+              <div class="card" style="padding:16px 18px; flex:1;">
+                <div class="card-title" style="font-size:15px;"><span>Таблиці бази даних <span class="mono">SkiHotelDB</span></span></div>
+                <table class="data-tbl">
+                  <thead>
+                    <tr>
+                      <th>Таблиця</th>
+                      <th>Призначення та захист</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><strong>Users</strong></td>
+                      <td>Облікові записи адміністраторів і операторів, <span class="mono">PasswordHash</span> (SHA-256).</td>
+                    </tr>
+                    <tr>
+                      <td><strong>Orders</strong></td>
+                      <td>Бронювання, послуги, дати, оплати; <span class="mono">ClientName/Phone/Email</span> (AES-256) + <span class="mono">PhoneHash</span>.</td>
+                    </tr>
+                    <tr>
+                      <td><strong>BotAccounts</strong></td>
+                      <td>Прив'язка <span class="mono">ChatId</span> до імені та телефону клієнта (шифрування + <span class="mono">PhoneHash</span>).</td>
+                    </tr>
+                    <tr>
+                      <td><strong>BotChatMessages</strong></td>
+                      <td>Історія листування адміністратора з клієнтом (текст зашифрований <span class="mono">ENC:</span>).</td>
+                    </tr>
+                    <tr>
+                      <td><strong>EquipmentInventory</strong></td>
+                      <td>Складські залишки інвентарю (категорія, модель/розмір, кількість).</td>
+                    </tr>
+                    <tr>
+                      <td><strong>Reviews</strong></td>
+                      <td>Оцінки 1–5 зірок, дата та зашифровані поля <span class="mono">ClientName/Comment</span>.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="card card--soft" style="padding:14px 18px;">
+                <div class="card-title" style="font-size:14px;">Платформа та NuGet-залежності</div>
+                <div style="display:flex; flex-wrap:wrap; gap:8px;">
+                  <span class="pill pill--navy">.NET Framework 4.8</span>
+                  <span class="pill pill--blue">Telegram.Bot 22.10.3.3</span>
+                  <span class="pill pill--blue">System.Data.SqlClient 4.9.1</span>
+                  <span class="pill pill--green">System.Text.Json 8.0.5</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <footer class="slide-footer">
+          <span>SKI HOTEL — Архітектура та база даних</span>
+          <span>Слайд 3 / 12</span>
+        </footer>
+      </section>
+
+      <!-- SLIDE 4: CLASS DIAGRAM PART 1 -->
+      <section class="slide" data-title="4. Діаграма класів: Моделі та Сервіси">
+        <header class="slide-header">
+          <div class="slide-header-left">
+            <span class="accent-bar"></span>
+            <div>
+              <div class="slide-header-kicker">UML Class Diagram — Ядро системи</div>
+              <h2 class="slide-header-title">Діаграма класів: Моделі, Сервіси, БД та Безпека</h2>
+            </div>
+          </div>
+          <div class="slide-header-right">
+            <span class="pill pill--blue">SkiHotel.Models</span>
+            <span class="pill pill--green">SkiHotel.Services</span>
+            <span class="pill pill--amber">SkiHotel (Core)</span>
+          </div>
+        </header>
+
+        <div class="slide-body" style="padding:18px 34px 14px 34px;">
+          <div class="uml-box">
+            <div class="uml-legend">
+              <strong>Ядро предметної області, доступ до даних і сервісний шар</strong>
+              <div class="legend-items">
+                <span class="legend-item"><svg width="26" height="10"><line x1="0" y1="5" x2="22" y2="5" stroke="#1D6FE8" stroke-width="1.6" stroke-dasharray="4 3"/><path d="M18,2 L24,5 L18,8" fill="none" stroke="#1D6FE8" stroke-width="1.5"/></svg> Залежність (uses)</span>
+                <span class="legend-item"><svg width="26" height="10"><line x1="0" y1="5" x2="22" y2="5" stroke="#0F1E33" stroke-width="1.6"/><path d="M18,2 L24,5 L18,8" fill="none" stroke="#0F1E33" stroke-width="1.5"/></svg> Асоціація / керування</span>
+              </div>
+            </div>
+
+            <svg viewBox="0 0 1180 510" style="width:100%; height:100%;" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, sans-serif">
+              <defs>
+                <marker id="umlUse" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+                  <path d="M1,1 L8,4.5 L1,8" fill="none" stroke="#1D6FE8" stroke-width="1.6"/>
+                </marker>
+                <marker id="umlAssoc" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+                  <path d="M1,1 L8,4.5 L1,8" fill="none" stroke="#0F1E33" stroke-width="1.6"/>
+                </marker>
+              </defs>
+
+              <!-- Program -->
+              <rect x="20" y="18" width="220" height="82" rx="8" fill="#FFFFFF" stroke="#0F1E33" stroke-width="1.6"/>
+              <rect x="20" y="18" width="220" height="28" rx="8" fill="#0F1E33"/>
+              <rect x="20" y="34" width="220" height="12" fill="#0F1E33"/>
+              <text x="130" y="37" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">Program (static)</text>
+              <line x1="20" y1="62" x2="240" y2="62" stroke="#DCE4EE"/>
+              <text x="32" y="83" font-size="11.5" fill="#0F172A">+ Main() : void</text>
+
+              <!-- Database -->
+              <rect x="20" y="140" width="265" height="162" rx="8" fill="#FFFFFF" stroke="#D97706" stroke-width="1.6"/>
+              <rect x="20" y="140" width="265" height="32" rx="8" fill="#D97706"/>
+              <rect x="20" y="158" width="265" height="14" fill="#D97706"/>
+              <text x="152" y="161" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">Database (static)</text>
+              <text x="32" y="191" font-size="11" fill="#475569">+ ServerConnectionString : string</text>
+              <text x="32" y="208" font-size="11" fill="#475569">+ ConnectionString : string</text>
+              <line x1="20" y1="218" x2="285" y2="218" stroke="#DCE4EE"/>
+              <text x="32" y="236" font-size="11" fill="#0F172A">+ InitializeDatabase() : void</text>
+              <text x="32" y="253" font-size="11" fill="#0F172A">- SeedUsers(SqlConnection) : void</text>
+              <text x="32" y="270" font-size="11" fill="#0F172A">- SeedEquipmentInventory(...) : void</text>
+              <text x="32" y="287" font-size="11" fill="#0F172A">- EncryptExistingPlaintextData(...) : void</text>
+
+              <!-- SecurityHelper -->
+              <rect x="20" y="336" width="265" height="148" rx="8" fill="#FFFFFF" stroke="#D97706" stroke-width="1.6"/>
+              <rect x="20" y="336" width="265" height="32" rx="8" fill="#B45309"/>
+              <rect x="20" y="354" width="265" height="14" fill="#B45309"/>
+              <text x="152" y="357" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">SecurityHelper (static)</text>
+              <text x="32" y="386" font-size="11" fill="#475569">- EncryptedPrefix = "ENC:"</text>
+              <line x1="20" y1="395" x2="285" y2="395" stroke="#DCE4EE"/>
+              <text x="32" y="413" font-size="11" fill="#0F172A">+ HashPassword(string) : string</text>
+              <text x="32" y="430" font-size="11" fill="#0F172A">+ NormalizePhoneForHash(string) : string</text>
+              <text x="32" y="447" font-size="11" fill="#0F172A">+ ComputePhoneHash(string) : string</text>
+              <text x="32" y="464" font-size="11" fill="#0F172A">+ Encrypt(string) / Decrypt(string)</text>
+
+              <!-- OrderService -->
+              <rect x="348" y="18" width="405" height="305" rx="8" fill="#FFFFFF" stroke="#16A34A" stroke-width="1.8"/>
+              <rect x="348" y="18" width="405" height="34" rx="8" fill="#16A34A"/>
+              <rect x="348" y="38" width="405" height="14" fill="#16A34A"/>
+              <text x="550" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#FFFFFF">OrderService (static)</text>
+              <text x="362" y="70" font-size="11" fill="#475569">+ MaxCapacity : int = 20</text>
+              <text x="362" y="86" font-size="11" fill="#475569">+ GuaranteedCheckInHour : int = 14</text>
+              <text x="362" y="102" font-size="11" fill="#475569">+ CheckOutHour : int = 12</text>
+              <line x1="348" y1="112" x2="753" y2="112" stroke="#DCE4EE"/>
+              <text x="362" y="130" font-size="10.8" fill="#0F172A">+ GetOccupiedSpotsForDate(DateTime) : int</text>
+              <text x="362" y="146" font-size="10.8" fill="#0F172A">+ GetMaxOccupiedSpotsForRange(DateTime, DateTime) : int</text>
+              <text x="362" y="162" font-size="10.8" fill="#0F172A">+ GetFreeSpotsForRange(DateTime, DateTime) : int</text>
+              <text x="362" y="178" font-size="10.8" fill="#0F172A">+ FindNearestAvailableDate(DateTime, int) : DateTime?</text>
+              <text x="362" y="194" font-size="10.8" fill="#0F172A">+ GetAllOrders() / GetOrderById(int) : Order</text>
+              <text x="362" y="210" font-size="10.8" fill="#0F172A">+ SaveOrder(Order) : int</text>
+              <text x="362" y="226" font-size="10.8" fill="#0F172A">+ UpdateOrderStatus(int, string) : void</text>
+              <text x="362" y="242" font-size="10.8" fill="#0F172A">+ SetActualCheckIn(int, DateTime?) : void</text>
+              <text x="362" y="258" font-size="10.8" fill="#0F172A">+ SetActualCheckOut(int, DateTime?) : void</text>
+              <text x="362" y="274" font-size="10.8" fill="#0F172A">+ UpdateActualStayTimes(int, DateTime?, DateTime?) : void</text>
+              <text x="362" y="290" font-size="10.8" fill="#0F172A">+ AddPayment(int, decimal, string) / DeleteOrder(int)</text>
+              <text x="362" y="306" font-size="10.5" fill="#0F172A">+ GetFinancialStats() : (Online, Cash, TotalPaid, Pending)</text>
+
+              <!-- EquipmentService -->
+              <rect x="348" y="344" width="232" height="134" rx="8" fill="#FFFFFF" stroke="#16A34A" stroke-width="1.6"/>
+              <rect x="348" y="344" width="232" height="32" rx="8" fill="#15803D"/>
+              <rect x="348" y="362" width="232" height="14" fill="#15803D"/>
+              <text x="464" y="365" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">EquipmentService</text>
+              <line x1="348" y1="390" x2="580" y2="390" stroke="#DCE4EE"/>
+              <text x="360" y="410" font-size="11" fill="#0F172A">+ GetSkiLength(double, string) : string</text>
+              <text x="360" y="429" font-size="11" fill="#0F172A">+ GetPoleLength(double) : string</text>
+              <text x="360" y="448" font-size="11" fill="#0F172A">+ GetBootSize(int) : string</text>
+              <text x="360" y="467" font-size="10" fill="#64748B">«static helper»</text>
+
+              <!-- ReviewService -->
+              <rect x="600" y="344" width="240" height="134" rx="8" fill="#FFFFFF" stroke="#16A34A" stroke-width="1.6"/>
+              <rect x="600" y="344" width="240" height="32" rx="8" fill="#15803D"/>
+              <rect x="600" y="362" width="240" height="14" fill="#15803D"/>
+              <text x="720" y="365" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">ReviewService</text>
+              <line x1="600" y1="390" x2="840" y2="390" stroke="#DCE4EE"/>
+              <text x="612" y="413" font-size="11" fill="#0F172A">+ SaveReview(Review) : void</text>
+              <text x="612" y="434" font-size="11" fill="#0F172A">+ GetAllReviews() : List&lt;Review&gt;</text>
+              <text x="612" y="467" font-size="10" fill="#64748B">«AES-256 Decrypt/Encrypt»</text>
+
+              <!-- Order (Model) -->
+              <rect x="865" y="18" width="295" height="328" rx="8" fill="#FFFFFF" stroke="#1D6FE8" stroke-width="1.8"/>
+              <rect x="865" y="18" width="295" height="34" rx="8" fill="#1D6FE8"/>
+              <rect x="865" y="38" width="295" height="14" fill="#1D6FE8"/>
+              <text x="1012" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#FFFFFF">Order (SkiHotel.Models)</text>
+              <text x="879" y="70" font-size="11" fill="#0F172A">+ Id : int</text>
+              <text x="879" y="86" font-size="11" fill="#0F172A">+ CreatedAt : DateTime</text>
+              <text x="879" y="102" font-size="11" fill="#0F172A">+ ClientName / Phone / Email : string</text>
+              <text x="879" y="118" font-size="11" fill="#0F172A">+ HasEquipment : bool; SkillLevel : string</text>
+              <text x="879" y="134" font-size="11" fill="#0F172A">+ Weight, Height : double; ShoeSize : int</text>
+              <text x="879" y="150" font-size="11" fill="#0F172A">+ SkiPassDays : int; HotelRoom, Breakfast, Sauna : bool</text>
+              <text x="879" y="166" font-size="11" fill="#0F172A">+ Skis / Boots / Poles / Status : string</text>
+              <text x="879" y="182" font-size="11" fill="#0F172A">+ BotChatId : long?</text>
+              <text x="879" y="198" font-size="11" fill="#0F172A">+ CheckInDate / CheckOutDate : DateTime?</text>
+              <text x="879" y="214" font-size="11" fill="#0F172A">+ GuaranteedCheckInTime : string</text>
+              <text x="879" y="230" font-size="11" fill="#0F172A">+ PrepaymentAmount / TotalPrice : decimal</text>
+              <text x="879" y="246" font-size="11" fill="#0F172A">+ IsAdvanceBooking : bool</text>
+              <text x="879" y="262" font-size="11" fill="#0F172A">+ ActualCheckInAt / ActualCheckOutAt : DateTime?</text>
+              <text x="879" y="278" font-size="11" fill="#0F172A">+ PaidOnline / PaidCash : decimal; PaymentMethod</text>
+              <line x1="865" y1="288" x2="1160" y2="288" stroke="#DCE4EE"/>
+              <text x="879" y="306" font-size="11" font-weight="600" fill="#1D6FE8">+ TotalPaid, RemainingBalance : decimal</text>
+              <text x="879" y="324" font-size="11" font-weight="600" fill="#1D6FE8">+ IsFullyPaid, IsHalfPaid : bool</text>
+
+              <!-- Review (Model) -->
+              <rect x="865" y="364" width="295" height="120" rx="8" fill="#FFFFFF" stroke="#1D6FE8" stroke-width="1.6"/>
+              <rect x="865" y="364" width="295" height="32" rx="8" fill="#1D6FE8"/>
+              <rect x="865" y="382" width="295" height="14" fill="#1D6FE8"/>
+              <text x="1012" y="385" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">Review (SkiHotel.Models)</text>
+              <text x="879" y="414" font-size="11" fill="#0F172A">+ Id : int</text>
+              <text x="879" y="431" font-size="11" fill="#0F172A">+ ClientName : string</text>
+              <text x="879" y="448" font-size="11" fill="#0F172A">+ Rating : int (1..5)</text>
+              <text x="879" y="465" font-size="11" fill="#0F172A">+ Comment : string; CreatedAt : DateTime</text>
+
+              <!-- Arrows -->
+              <!-- Program -> Database -->
+              <line x1="130" y1="100" x2="130" y2="138" stroke="#1D6FE8" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#umlUse)"/>
+              <!-- Database -> SecurityHelper -->
+              <line x1="152" y1="302" x2="152" y2="334" stroke="#1D6FE8" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#umlUse)"/>
+              <!-- OrderService -> Database -->
+              <path d="M 348 215 L 287 215" fill="none" stroke="#1D6FE8" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#umlUse)"/>
+              <!-- OrderService -> SecurityHelper -->
+              <path d="M 348 270 L 316 270 L 316 390 L 287 390" fill="none" stroke="#1D6FE8" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#umlUse)"/>
+              <!-- OrderService -> Order -->
+              <line x1="753" y1="150" x2="863" y2="150" stroke="#0F1E33" stroke-width="1.8" marker-end="url(#umlAssoc)"/>
+              <text x="808" y="142" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0F1E33">0..*</text>
+              <!-- ReviewService -> Review -->
+              <line x1="840" y1="422" x2="863" y2="422" stroke="#0F1E33" stroke-width="1.8" marker-end="url(#umlAssoc)"/>
+              <!-- ReviewService -> SecurityHelper -->
+              <path d="M 650 478 L 650 498 L 306 498 L 306 445 L 287 445" fill="none" stroke="#1D6FE8" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#umlUse)"/>
+            </svg>
+          </div>
+        </div>
+
+        <footer class="slide-footer">
+          <span>SKI HOTEL — Діаграма класів (Моделі, Сервіси, БД)</span>
+          <span>Слайд 4 / 12</span>
+        </footer>
+      </section>
+
+      <!-- SLIDE 5: CLASS DIAGRAM PART 2 -->
+      <section class="slide" data-title="5. Діаграма класів: UI та Telegram">
+        <header class="slide-header">
+          <div class="slide-header-left">
+            <span class="accent-bar"></span>
+            <div>
+              <div class="slide-header-kicker">UML Class Diagram — Інтерфейс та інтеграції</div>
+              <h2 class="slide-header-title">Діаграма класів: Форми WinForms, UI-компоненти та Telegram</h2>
+            </div>
+          </div>
+          <div class="slide-header-right">
+            <span class="pill pill--navy">SkiHotel.Forms</span>
+            <span class="pill pill--blue">SkiHotel.UI</span>
+            <span class="pill pill--green">TelegramBotHandler</span>
+          </div>
+        </header>
+
+        <div class="slide-body" style="padding:18px 34px 14px 34px;">
+          <div class="uml-box">
+            <div class="uml-legend">
+              <strong>Наслідування кастомних контролів, форми терміналу та класи Telegram-бота</strong>
+              <div class="legend-items">
+                <span class="legend-item"><svg width="26" height="10"><line x1="0" y1="5" x2="18" y2="5" stroke="#0F1E33" stroke-width="1.6"/><polygon points="18,1 25,5 18,9" fill="#FFFFFF" stroke="#0F1E33" stroke-width="1.4"/></svg> Наслідування (extends)</span>
+                <span class="legend-item"><svg width="26" height="10"><line x1="0" y1="5" x2="22" y2="5" stroke="#1D6FE8" stroke-width="1.6" stroke-dasharray="4 3"/><path d="M18,2 L24,5 L18,8" fill="none" stroke="#1D6FE8" stroke-width="1.5"/></svg> Використання / події</span>
+              </div>
+            </div>
+
+            <svg viewBox="0 0 1180 500" style="width:100%; height:100%;" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, sans-serif">
+              <defs>
+                <marker id="umlExt" markerWidth="11" markerHeight="11" refX="9" refY="5.5" orient="auto">
+                  <polygon points="1,1 9,5.5 1,10" fill="#FFFFFF" stroke="#0F1E33" stroke-width="1.5"/>
+                </marker>
+                <marker id="umlUse2" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+                  <path d="M1,1 L8,4.5 L1,8" fill="none" stroke="#1D6FE8" stroke-width="1.6"/>
+                </marker>
+                <marker id="umlAssoc2" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+                  <path d="M1,1 L8,4.5 L1,8" fill="none" stroke="#0F1E33" stroke-width="1.6"/>
+                </marker>
+              </defs>
+
+              <!-- Base Form -->
+              <rect x="230" y="12" width="165" height="44" rx="7" fill="#F1F5F9" stroke="#64748B" stroke-width="1.5" stroke-dasharray="5 3"/>
+              <text x="312" y="38" text-anchor="middle" font-size="12" font-weight="700" fill="#475569">WinForms::Form</text>
+
+              <!-- MainForm -->
+              <rect x="20" y="88" width="275" height="156" rx="8" fill="#FFFFFF" stroke="#0F1E33" stroke-width="1.8"/>
+              <rect x="20" y="88" width="275" height="32" rx="8" fill="#0F1E33"/>
+              <rect x="20" y="106" width="275" height="14" fill="#0F1E33"/>
+              <text x="157" y="109" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">MainForm (SkiHotel)</text>
+              <text x="32" y="138" font-size="11" fill="#475569">- activeChildForm : Form</text>
+              <text x="32" y="154" font-size="11" fill="#475569">- sidebarButtons : SidebarNavButton[]</text>
+              <line x1="20" y1="164" x2="295" y2="164" stroke="#DCE4EE"/>
+              <text x="32" y="182" font-size="11" fill="#0F172A">+ MainForm()</text>
+              <text x="32" y="198" font-size="11" fill="#0F172A">- ShowLoginDialog() / ApplyLanguage()</text>
+              <text x="32" y="214" font-size="11" fill="#0F172A">- OpenChildForm(Form) / ShowDashboard()</text>
+              <text x="32" y="230" font-size="11" fill="#0F172A">- RefreshDashboardMetrics() : void</text>
+
+              <!-- Child Forms group -->
+              <rect x="322" y="88" width="265" height="72" rx="8" fill="#FFFFFF" stroke="#1D6FE8" stroke-width="1.5"/>
+              <rect x="322" y="88" width="265" height="26" rx="8" fill="#1D6FE8"/>
+              <rect x="322" y="102" width="265" height="12" fill="#1D6FE8"/>
+              <text x="454" y="106" text-anchor="middle" font-size="12" font-weight="700" fill="#FFFFFF">OrderForm &amp; ClientsForm</text>
+              <text x="334" y="130" font-size="10.8" fill="#0F172A">RecalculateLive(), CheckCapacity()</text>
+              <text x="334" y="147" font-size="10.8" fill="#0F172A">OpenManualStayDialog(), AddPayment()</text>
+
+              <rect x="322" y="172" width="265" height="72" rx="8" fill="#FFFFFF" stroke="#1D6FE8" stroke-width="1.5"/>
+              <rect x="322" y="172" width="265" height="26" rx="8" fill="#1D6FE8"/>
+              <rect x="322" y="186" width="265" height="12" fill="#1D6FE8"/>
+              <text x="454" y="190" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">EquipmentForm, ReviewsForm, BotChatForm</text>
+              <text x="334" y="214" font-size="10.8" fill="#0F172A">LoadInventoryFromDb(), LoadReviews()</text>
+              <text x="334" y="231" font-size="10.8" fill="#0F172A">OnIncomingBotMessage(), SendMsg()</text>
+
+              <!-- Inheritance arrows from Forms to WinForms::Form -->
+              <path d="M 157 88 L 157 68 L 285 68 L 285 58" fill="none" stroke="#0F1E33" stroke-width="1.5" marker-end="url(#umlExt)"/>
+              <path d="M 454 88 L 454 68 L 340 68 L 340 58" fill="none" stroke="#0F1E33" stroke-width="1.5" marker-end="url(#umlExt)"/>
+              <!-- MainForm opens Child Forms -->
+              <line x1="295" y1="125" x2="320" y2="125" stroke="#0F1E33" stroke-width="1.6" marker-end="url(#umlAssoc2)"/>
+              <line x1="295" y1="205" x2="320" y2="205" stroke="#0F1E33" stroke-width="1.6" marker-end="url(#umlAssoc2)"/>
+
+              <!-- SkiHotel.UI Kit -->
+              <rect x="20" y="274" width="275" height="212" rx="8" fill="#FFFFFF" stroke="#182C48" stroke-width="1.6"/>
+              <rect x="20" y="274" width="275" height="30" rx="8" fill="#182C48"/>
+              <rect x="20" y="292" width="275" height="12" fill="#182C48"/>
+              <text x="157" y="294" text-anchor="middle" font-size="12.5" font-weight="700" fill="#FFFFFF">SkiHotel.UI (Custom Controls)</text>
+              <text x="32" y="322" font-size="11" font-weight="700" fill="#1D6FE8">Theme (static)</text>
+              <text x="32" y="338" font-size="10.5" fill="#475569">BgCanvas, SidebarBg, Primary, FontTitle/Body...</text>
+              <text x="32" y="354" font-size="10.5" fill="#0F172A">+ EnableDoubleBuffer(Control) : void</text>
+              <line x1="20" y1="364" x2="295" y2="364" stroke="#DCE4EE"/>
+              <text x="32" y="382" font-size="11" fill="#0F172A">+ RoundedPanel : Panel</text>
+              <text x="32" y="399" font-size="11" fill="#0F172A">+ ModernInputBox : RoundedPanel</text>
+              <text x="32" y="416" font-size="11" fill="#0F172A">+ ModernButton : Button (ButtonVariant)</text>
+              <text x="32" y="433" font-size="11" fill="#0F172A">+ SidebarNavButton : Control</text>
+              <text x="32" y="450" font-size="11" fill="#0F172A">+ PillBadge : Control</text>
+              <text x="32" y="467" font-size="11" fill="#0F172A">+ ModernProgressBar : Control</text>
+
+              <!-- LocalizationManager -->
+              <rect x="322" y="310" width="265" height="128" rx="8" fill="#FFFFFF" stroke="#D97706" stroke-width="1.6"/>
+              <rect x="322" y="310" width="265" height="30" rx="8" fill="#D97706"/>
+              <rect x="322" y="328" width="265" height="12" fill="#D97706"/>
+              <text x="454" y="330" text-anchor="middle" font-size="12.5" font-weight="700" fill="#FFFFFF">LocalizationManager (static)</text>
+              <text x="334" y="358" font-size="11" fill="#475569">+ CurrentLang : string ("UK" | "EN")</text>
+              <text x="334" y="375" font-size="11" fill="#1D6FE8">+ event LanguageChanged : Action</text>
+              <line x1="322" y1="386" x2="587" y2="386" stroke="#DCE4EE"/>
+              <text x="334" y="405" font-size="11" fill="#0F172A">+ SetLanguage(string) : void</text>
+              <text x="334" y="422" font-size="11" fill="#0F172A">+ T(string key) : string</text>
+
+              <!-- TelegramBotHandler -->
+              <rect x="625" y="18" width="320" height="270" rx="8" fill="#FFFFFF" stroke="#16A34A" stroke-width="1.8"/>
+              <rect x="625" y="18" width="320" height="34" rx="8" fill="#16A34A"/>
+              <rect x="625" y="38" width="320" height="14" fill="#16A34A"/>
+              <text x="785" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#FFFFFF">TelegramBotHandler (static)</text>
+              <text x="639" y="70" font-size="11" fill="#475569">- botClient : TelegramBotClient</text>
+              <text x="639" y="86" font-size="11" fill="#475569">- sessions : Dictionary&lt;long, BotSession&gt;</text>
+              <text x="639" y="102" font-size="11" fill="#1D6FE8">+ event OnClientMessageReceived</text>
+              <line x1="625" y1="112" x2="945" y2="112" stroke="#DCE4EE"/>
+              <text x="639" y="130" font-size="11" fill="#0F172A">+ StartBot() : void</text>
+              <text x="639" y="147" font-size="11" fill="#0F172A">+ SendNewOrderNotificationAsync(...) : Task</text>
+              <text x="639" y="164" font-size="11" fill="#0F172A">+ SendOrderConfirmedNotificationAsync(long, int)</text>
+              <text x="639" y="181" font-size="11" fill="#0F172A">+ SendMessageFromAdminAsync(long, string)</text>
+              <text x="639" y="198" font-size="11" fill="#0F172A">+ GetAllLinkedAccounts() : List&lt;BotAccount&gt;</text>
+              <text x="639" y="215" font-size="11" fill="#0F172A">+ GetChatHistory(long) : List&lt;BotChatMessage&gt;</text>
+              <text x="639" y="232" font-size="11" fill="#0F172A">- HandleUpdateAsync(...) / HandleBookingStep()</text>
+              <text x="639" y="249" font-size="11" fill="#0F172A">- SendPaymentInvoiceAsync(long, Order, ...)</text>
+              <text x="639" y="266" font-size="11" fill="#0F172A">- ComputePhoneHashLookup(long, phone)</text>
+
+              <!-- Bot Data Models -->
+              <rect x="975" y="18" width="185" height="110" rx="8" fill="#FFFFFF" stroke="#1D6FE8" stroke-width="1.5"/>
+              <rect x="975" y="18" width="185" height="28" rx="8" fill="#1D6FE8"/>
+              <rect x="975" y="34" width="185" height="12" fill="#1D6FE8"/>
+              <text x="1067" y="37" text-anchor="middle" font-size="12" font-weight="700" fill="#FFFFFF">BotSession</text>
+              <text x="985" y="64" font-size="10.8" fill="#0F172A">+ State : BotStep</text>
+              <text x="985" y="81" font-size="10.8" fill="#0F172A">+ Draft : DraftOrder</text>
+              <text x="985" y="98" font-size="10.8" fill="#0F172A">+ PendingPaymentOrderId</text>
+              <text x="985" y="115" font-size="10.8" fill="#0F172A">+ LinkedPhone / Name</text>
+
+              <rect x="975" y="144" width="185" height="114" rx="8" fill="#FFFFFF" stroke="#1D6FE8" stroke-width="1.5"/>
+              <rect x="975" y="144" width="185" height="28" rx="8" fill="#1D6FE8"/>
+              <rect x="975" y="160" width="185" height="12" fill="#1D6FE8"/>
+              <text x="1067" y="163" text-anchor="middle" font-size="12" font-weight="700" fill="#FFFFFF">DraftOrder</text>
+              <text x="985" y="190" font-size="10.8" fill="#0F172A">+ CheckInDate : DateTime</text>
+              <text x="985" y="207" font-size="10.8" fill="#0F172A">+ Days : int; OwnEquipment</text>
+              <text x="985" y="224" font-size="10.8" fill="#0F172A">+ Weight, Height, ShoeSize</text>
+              <text x="985" y="241" font-size="10.8" fill="#0F172A">+ Hotel, Breakfast, Sauna</text>
+
+              <rect x="625" y="324" width="250" height="140" rx="8" fill="#FFFFFF" stroke="#1D6FE8" stroke-width="1.5"/>
+              <rect x="625" y="324" width="250" height="28" rx="8" fill="#1D6FE8"/>
+              <rect x="625" y="340" width="250" height="12" fill="#1D6FE8"/>
+              <text x="750" y="343" text-anchor="middle" font-size="12" font-weight="700" fill="#FFFFFF">BotAccount</text>
+              <text x="637" y="372" font-size="11" fill="#0F172A">+ ChatId : long</text>
+              <text x="637" y="390" font-size="11" fill="#0F172A">+ TelegramUsername : string</text>
+              <text x="637" y="408" font-size="11" fill="#0F172A">+ ClientName / Phone : string</text>
+              <text x="637" y="426" font-size="11" fill="#0F172A">+ LinkedAt : DateTime</text>
+              <text x="637" y="446" font-size="10" fill="#64748B">«таблиця BotAccounts»</text>
+
+              <rect x="905" y="324" width="255" height="140" rx="8" fill="#FFFFFF" stroke="#1D6FE8" stroke-width="1.5"/>
+              <rect x="905" y="324" width="255" height="28" rx="8" fill="#1D6FE8"/>
+              <rect x="905" y="340" width="255" height="12" fill="#1D6FE8"/>
+              <text x="1032" y="343" text-anchor="middle" font-size="12" font-weight="700" fill="#FFFFFF">BotChatMessage</text>
+              <text x="917" y="372" font-size="11" fill="#0F172A">+ Id : int; ChatId : long</text>
+              <text x="917" y="390" font-size="11" fill="#0F172A">+ Sender : string ("Client" | "Admin")</text>
+              <text x="917" y="408" font-size="11" fill="#0F172A">+ MessageText : string (AES-256)</text>
+              <text x="917" y="426" font-size="11" fill="#0F172A">+ SentAt : DateTime</text>
+              <text x="917" y="446" font-size="10" fill="#64748B">«таблиця BotChatMessages»</text>
+
+              <!-- Relations -->
+              <line x1="157" y1="244" x2="157" y2="272" stroke="#1D6FE8" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#umlUse2)"/>
+              <line x1="454" y1="244" x2="454" y2="308" stroke="#1D6FE8" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#umlUse2)"/>
+              <line x1="587" y1="210" x2="623" y2="210" stroke="#1D6FE8" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#umlUse2)"/>
+              <line x1="945" y1="74" x2="973" y2="74" stroke="#0F1E33" stroke-width="1.6" marker-end="url(#umlAssoc2)"/>
+              <line x1="1067" y1="128" x2="1067" y2="142" stroke="#0F1E33" stroke-width="1.6" marker-end="url(#umlAssoc2)"/>
+              <line x1="750" y1="288" x2="750" y2="322" stroke="#0F1E33" stroke-width="1.6" marker-end="url(#umlAssoc2)"/>
+              <path d="M 885 288 L 885 308 L 1032 308 L 1032 322" fill="none" stroke="#0F1E33" stroke-width="1.6" marker-end="url(#umlAssoc2)"/>
+            </svg>
+          </div>
+        </div>
+
+        <footer class="slide-footer">
+          <span>SKI HOTEL — Діаграма класів (UI, Форми, Telegram)</span>
+          <span>Слайд 5 / 12</span>
+        </footer>
+      </section>
+
+      <!-- SLIDE 6: DESKTOP TERMINAL, PRICING & EQUIPMENT -->
+      <section class="slide" data-title="6. Термінал: Дашборд, Тарифи та Склад">
+        <header class="slide-header">
+          <div class="slide-header-left">
+            <span class="accent-bar"></span>
+            <div>
+              <div class="slide-header-kicker">Робоче місце адміністратора</div>
+              <h2 class="slide-header-title">Десктопний термінал: Дашборд, Замовлення та Спорядження</h2>
+            </div>
+          </div>
+          <div class="slide-header-right">
+            <img src="docs/brand/logo_light.png" alt="SKI HOTEL" class="header-logo" />
+          </div>
+        </header>
+
+        <div class="slide-body">
+          <div class="grid-3-2">
+            <!-- Left: WinForms Mockup + Pricing -->
+            <div style="display:flex; flex-direction:column; gap:14px;">
+              <div class="app-mock" style="height:282px;">
+                <div class="mock-sidebar">
+                  <div class="mock-brand">
+                    <img src="docs/brand/app_icon.png" alt="Icon" style="width:22px; height:22px; border-radius:5px;" />
+                    <span>SKI HOTEL</span>
+                  </div>
+                  <div class="mock-nav active">Головна</div>
+                  <div class="mock-nav">+ Нове замовлення</div>
+                  <div class="mock-nav">Клієнти та броні</div>
+                  <div class="mock-nav">Спорядження</div>
+                  <div class="mock-nav">Статистика й відгуки</div>
+                  <div class="mock-nav">Чат Telegram</div>
+                  <div style="margin-top:auto; font-size:10.5px; color:#64748B; padding:6px;">Мова: UK / EN</div>
+                </div>
+                <div class="mock-content">
+                  <div class="mock-topbar">
+                    <span>Панель керування (Dashboard)</span>
+                    <span class="pill pill--blue" style="font-size:10.5px; padding:2px 8px;">Оператор: Markiv (Admin)</span>
+                  </div>
+                  <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px;">
+                    <div style="background:#FFF; border:1px solid #DCE4EE; border-radius:8px; padding:10px;">
+                      <div style="font-size:10px; color:#64748B;">Загальний дохід</div>
+                      <div style="font-size:16px; font-weight:800; color:#0F1E33;">48 900 ₴</div>
+                      <div style="font-size:9.5px; color:#16A34A;">Онлайн + Готівка / Залишок</div>
+                    </div>
+                    <div style="background:#FFF; border:1px solid #DCE4EE; border-radius:8px; padding:10px;">
+                      <div style="font-size:10px; color:#64748B;">Завантаженість</div>
+                      <div style="font-size:16px; font-weight:800; color:#1D6FE8;">12 / 20 місць</div>
+                      <div style="font-size:9.5px; color:#475569;">Максимум: 20 гостей</div>
+                    </div>
+                    <div style="background:#FFF; border:1px solid #DCE4EE; border-radius:8px; padding:10px;">
+                      <div style="font-size:10px; color:#64748B;">Середній рейтинг</div>
+                      <div style="font-size:16px; font-weight:800; color:#D97706;">4.8 / 5.0</div>
+                      <div style="font-size:9.5px; color:#475569;">Аналітика відгуків</div>
+                    </div>
+                  </div>
+                  <div style="background:#FFF; border:1px solid #DCE4EE; border-radius:8px; padding:10px; flex:1;">
+                    <div style="font-size:11px; font-weight:700; color:#0F1E33; margin-bottom:6px;">Останні замовлення</div>
+                    <div style="font-size:10.5px; color:#475569; display:flex; justify-content:space-between; border-bottom:1px solid #F1F5F9; padding:3px 0;">
+                      <span>#104 Коваленко І. — Готель + Ski-pass (3 дні)</span>
+                      <strong style="color:#16A34A;">Передплата 50%</strong>
+                    </div>
+                    <div style="font-size:10.5px; color:#475569; display:flex; justify-content:space-between; padding:3px 0;">
+                      <span>#103 Бондар А. — Прокат + Сауна (2 дні)</span>
+                      <strong style="color:#1D6FE8;">Підтверджено</strong>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card" style="padding:14px 18px; flex:1;">
+                <div class="card-title" style="font-size:14.5px;"><span>Динамічний калькулятор тарифів у <span class="mono">OrderForm</span></span></div>
+                <table class="data-tbl">
+                  <thead>
+                    <tr>
+                      <th>Послуга</th>
+                      <th>Тариф</th>
+                      <th>Тип нарахування</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr><td><strong>Ski-pass</strong></td><td>1 000 ₴</td><td>За кожен день катання</td></tr>
+                    <tr><td><strong>Прокат комплекту</strong></td><td>800 ₴</td><td>0 ₴ за наявності власного спорядження</td></tr>
+                    <tr><td><strong>Проживання в готелі</strong></td><td>2 500 ₴</td><td>За добу перебування</td></tr>
+                    <tr><td><strong>Сніданки / Сауна</strong></td><td>300 ₴ / 500 ₴</td><td>Сніданок за день; сауна фіксовано</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Right: EquipmentService, EquipmentForm, ReviewsForm -->
+            <div style="display:flex; flex-direction:column; gap:14px;">
+              <div class="card">
+                <div class="card-title"><span class="pill pill--blue">EquipmentService</span> Автопідбір спорядження</div>
+                <ul class="clean-list">
+                  <li><strong>Довжина лиж</strong> розраховується автоматично через <span class="mono">GetSkiLength(height, skill)</span> з урахуванням рівня катання клієнта.</li>
+                  <li><strong>Лижні палиці</strong> обчислюються через <span class="mono">GetPoleLength(height)</span>.</li>
+                  <li><strong>Гірськолижні черевики</strong> формуються методом <span class="mono">GetBootSize(shoeSize)</span>.</li>
+                  <li>Якщо клієнт має власне спорядження, прокат обнуляється.</li>
+                </ul>
+              </div>
+
+              <div class="card">
+                <div class="card-title"><span class="pill pill--green">EquipmentForm</span> Склад інвентарю</div>
+                <p class="card-subtitle">
+                  Фільтрація за категоріями та підкатегоріями, миттєвий пошук, зміна залишків і збереження транзакцією в таблицю <span class="mono">EquipmentInventory</span>.
+                </p>
+              </div>
+
+              <div class="card">
+                <div class="card-title"><span class="pill pill--amber">ReviewsForm &amp; i18n</span> Аналітика та локалізація</div>
+                <p class="card-subtitle">
+                  Гістограма розподілу оцінок 1–5 зірок, фільтри якості відгуків та моментальне перемикання інтерфейсу між <strong>UK</strong> та <strong>EN</strong> через подію <span class="mono">LanguageChanged</span>.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <footer class="slide-footer">
+          <span>SKI HOTEL — Десктопний термінал</span>
+          <span>Слайд 6 / 12</span>
+        </footer>
+      </section>
+
+      <!-- SLIDE 7: SMART BOOKING & CHECK-IN MANAGEMENT -->
+      <section class="slide" data-title="7. Бронювання, місткість та заселення">
+        <header class="slide-header">
+          <div class="slide-header-left">
+            <span class="accent-bar"></span>
+            <div>
+              <div class="slide-header-kicker">Бізнес-логіка резервування</div>
+              <h2 class="slide-header-title">Бронювання наперед, контроль місткості та облік заселення</h2>
+            </div>
+          </div>
+          <div class="slide-header-right">
+            <img src="docs/brand/logo_light.png" alt="SKI HOTEL" class="header-logo" />
+          </div>
+        </header>
+
+        <div class="slide-body">
+          <div class="kpi-row">
+            <div class="kpi-box">
+              <div class="kpi-val" style="color:var(--primary);">20 місць</div>
+              <div class="kpi-lbl">Максимальна місткість (MaxCapacity)</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-val">до 365 днів</div>
+              <div class="kpi-lbl">Горизонт попереднього бронювання</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-val" style="color:var(--success);">з 14:00</div>
+              <div class="kpi-lbl">100% гарантоване заселення (виїзд до 12:00)</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-val" style="color:var(--warning);">50% аванс</div>
+              <div class="kpi-lbl">Передплата при бронюванні на майбутню дату</div>
+            </div>
+          </div>
+
+          <div class="grid-2" style="height:auto; flex:1; min-height:0;">
+            <div class="card">
+              <div class="card-title"><span>Контроль перетину дат (<span class="mono">OrderService</span>)</span></div>
+              <ul class="clean-list">
+                <li><strong>Перевірка зайнятості діапазону:</strong> метод <span class="mono">GetMaxOccupiedSpotsForRange(start, end)</span> обчислює пікову завантаженість готелю на кожен день проживання.</li>
+                <li><strong>Доступність місць:</strong> <span class="mono">GetFreeSpotsForRange()</span> повертає залишок місць від ліміту 20.</li>
+                <li><strong>Автопідказка найближчої дати:</strong> якщо місць немає, <span class="mono">FindNearestAvailableDate()</span> знаходить найближчий вільний інтервал.</li>
+                <li><strong>Ігнорування неактивних броней:</strong> <span class="mono">IsActiveBooking()</span> виключає скасовані та вже виселені заявки.</li>
+              </ul>
+            </div>
+
+            <div class="card">
+              <div class="card-title"><span>Керування клієнтами (<span class="mono">ClientsForm</span>)</span></div>
+              <ul class="clean-list">
+                <li><strong>Три статусні вкладки:</strong> <em>Активні</em> (проживають зараз), <em>Вхідні / Майбутні</em> та <em>Виселені</em>.</li>
+                <li><strong>Ручна фіксація фактичного перебування:</strong> методи <span class="mono">SetActualCheckIn()</span>, <span class="mono">SetActualCheckOut()</span> та <span class="mono">UpdateActualStayTimes()</span> фіксують реальний час заїзду й виїзду гостя.</li>
+                <li><strong>Детальний облік оплат:</strong> відстеження <span class="mono">PaidOnline</span>, <span class="mono">PaidCash</span>, <span class="mono">TotalPaid</span> та залишку <span class="mono">RemainingBalance</span>.</li>
+                <li><strong>Миттєве додавання платежу:</strong> <span class="mono">AddPayment(orderId, amount, method)</span> з фінансовою звітністю на дашборді.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <footer class="slide-footer">
+          <span>SKI HOTEL — Управління бронюваннями</span>
+          <span>Слайд 7 / 12</span>
+        </footer>
+      </section>
+
+      <!-- SLIDE 8: TELEGRAM BOT, PAYMENTS & CHAT -->
+      <section class="slide" data-title="8. Telegram-бот, оплати та чат">
+        <header class="slide-header">
+          <div class="slide-header-left">
+            <span class="accent-bar"></span>
+            <div>
+              <div class="slide-header-kicker">Клієнтський канал та інтеграція</div>
+              <h2 class="slide-header-title">Telegram-бот: самообслуговування, оплата та живий чат</h2>
+            </div>
+          </div>
+          <div class="slide-header-right">
+            <img src="docs/brand/logo_light.png" alt="SKI HOTEL" class="header-logo" />
+          </div>
+        </header>
+
+        <div class="slide-body">
+          <div class="grid-3">
+            <div class="card">
+              <div class="card-title"><span class="pill pill--blue">Крок 1</span> Ідентифікація та візард</div>
+              <ul class="clean-list">
+                <li>Гість передає контакт у Telegram; пошук у базі виконується через <span class="mono">PhoneHash</span> у <span class="mono">BotAccounts</span>.</li>
+                <li>6-крокове оформлення (<span class="mono">BotSession</span> + <span class="mono">DraftOrder</span>): дата заїзду, кількість днів, спорядження, параметри тіла, додаткові послуги, підтвердження.</li>
+                <li>Перевірка квоти та відображення гарантованого заселення з <span class="mono">14:00</span>.</li>
+              </ul>
+            </div>
+
+            <div class="card">
+              <div class="card-title"><span class="pill pill--green">Крок 2</span> Онлайн-оплата та сповіщення</div>
+              <ul class="clean-list">
+                <li>Після підтвердження адміністратором клієнт отримує <span class="mono">SendOrderConfirmedNotificationAsync()</span> та рахунок.</li>
+                <li>Вбудована підтримка Telegram Payments (<span class="mono">SendInvoice</span> &rarr; <span class="mono">PreCheckoutQuery</span> &rarr; <span class="mono">SuccessfulPayment</span>).</li>
+                <li>Успішний платіж автоматично записується у <span class="mono">PaidOnline</span> через <span class="mono">OrderService.AddPayment()</span>.</li>
+              </ul>
+            </div>
+
+            <div class="card">
+              <div class="card-title"><span class="pill pill--amber">Крок 3</span> Живий чат у реальному часі</div>
+              <ul class="clean-list">
+                <li>Усі повідомлення клієнта й адміністратора шифруються та зберігаються в таблиці <span class="mono">BotChatMessages</span>.</li>
+                <li>Подія <span class="mono">OnClientMessageReceived</span> оновлює діалог у формі <span class="mono">BotChatForm</span> без перезавантаження.</li>
+                <li>Відповідь із терміналу (<span class="mono">SendMessageFromAdminAsync</span>) одразу надходить у Telegram гостя.</li>
+              </ul>
+            </div>
+          </div>
+
+          <!-- Flow Diagram bar -->
+          <div class="card card--navy" style="padding:18px 24px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:12px;">
+              <div style="flex:1; background:rgba(255,255,255,0.08); border-radius:8px; padding:10px 14px;">
+                <div style="font-size:11px; color:#93C5FD; font-weight:700;">1. TELEGRAM КЛІЄНТ</div>
+                <div style="font-size:13px; font-weight:600; color:#FFF;">Оформлює бронь у боті</div>
+              </div>
+              <div style="font-size:20px; color:#60A5FA; font-weight:700;">&rarr;</div>
+              <div style="flex:1; background:rgba(255,255,255,0.08); border-radius:8px; padding:10px 14px;">
+                <div style="font-size:11px; color:#93C5FD; font-weight:700;">2. SQL + AES-256</div>
+                <div style="font-size:13px; font-weight:600; color:#FFF;">Збереження в Orders</div>
+              </div>
+              <div style="font-size:20px; color:#60A5FA; font-weight:700;">&rarr;</div>
+              <div style="flex:1; background:rgba(255,255,255,0.08); border-radius:8px; padding:10px 14px;">
+                <div style="font-size:11px; color:#93C5FD; font-weight:700;">3. АДМІНІСТРАТОР</div>
+                <div style="font-size:13px; font-weight:600; color:#FFF;">Підтверджує та чатиться</div>
+              </div>
+              <div style="font-size:20px; color:#60A5FA; font-weight:700;">&rarr;</div>
+              <div style="flex:1; background:rgba(29,111,232,0.35); border:1px solid #60A5FA; border-radius:8px; padding:10px 14px;">
+                <div style="font-size:11px; color:#DBEAFE; font-weight:700;">4. ОПЛАТА ІНВОЙСУ</div>
+                <div style="font-size:13px; font-weight:600; color:#FFF;">Зарахування в PaidOnline</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <footer class="slide-footer">
+          <span>SKI HOTEL — Telegram-бот, оплати та чат</span>
+          <span>Слайд 8 / 12</span>
+        </footer>
+      </section>
+
+      <!-- SLIDE 9: CRYPTOGRAPHIC SECURITY -->
+      <section class="slide" data-title="9. Безпека та шифрування БД">
+        <header class="slide-header">
+          <div class="slide-header-left">
+            <span class="accent-bar"></span>
+            <div>
+              <div class="slide-header-kicker">Інформаційна безпека</div>
+              <h2 class="slide-header-title">Криптографічний захист бази даних (AES-256 + HMAC-SHA256)</h2>
+            </div>
+          </div>
+          <div class="slide-header-right">
+            <span class="pill pill--green">SecurityHelper.cs</span>
+            <img src="docs/brand/logo_light.png" alt="SKI HOTEL" class="header-logo" />
+          </div>
+        </header>
+
+        <div class="slide-body">
+          <div class="grid-2">
+            <div style="display:flex; flex-direction:column; gap:12px;">
+              <div class="crypto-step">
+                <div class="crypto-step-title">1. Шифрування даних AES-256-CBC (PKCS7)</div>
+                <div class="crypto-step-desc">
+                  Кожне конфіденційне поле шифрується з новим випадковим 16-байтним вектором ініціалізації (IV), тому однакові телефони або імена дають різний шифротекст у БД.
+                </div>
+              </div>
+
+              <div class="crypto-step" style="border-left-color:var(--success);">
+                <div class="crypto-step-title">2. Цілісність за схемою Encrypt-then-MAC (HMAC-SHA256)</div>
+                <div class="crypto-step-desc">
+                  До пари <span class="mono">IV + Ciphertext</span> додається підпис HMAC-SHA256 на окремому ключі. Будь-яка підміна байтів у SQL Server одразу виявляється при розшифруванні.
+                </div>
+              </div>
+
+              <div class="crypto-step" style="border-left-color:var(--warning);">
+                <div class="crypto-step-title"><span>3. Сліпий індекс пошуку (<span class="mono">PhoneHash</span>)</span></div>
+                <div class="crypto-step-desc">
+                  <span class="mono">NormalizePhoneForHash()</span> очищує формат номера, а <span class="mono">ComputePhoneHash()</span> генерує детермінований 64-символьний HMAC-SHA256 для швидких <span class="mono">WHERE PhoneHash = ...</span> запитів.
+                </div>
+              </div>
+
+              <div class="crypto-step" style="border-left-color:var(--navy-deep);">
+                <div class="crypto-step-title">4. Безшовна міграція та паролі SHA-256</div>
+                <div class="crypto-step-desc">
+                  При запуску <span class="mono">Database.InitializeDatabase()</span> метод <span class="mono">EncryptExistingPlaintextData()</span> автоматично дошифровує старі незахищені рядки, не руйнуючи існуючих даних.
+                </div>
+              </div>
+            </div>
+
+            <div class="card card--navy" style="justify-content:flex-start; gap:18px;">
+              <div>
+                <div class="card-title">Формат збереженого рядка в SQL Server</div>
+                <div style="background:rgba(0,0,0,0.35); border:1px solid rgba(255,255,255,0.14); border-radius:8px; padding:12px 14px; font-family:Consolas, monospace; font-size:12px; color:#93C5FD; margin-top:8px; word-break:break-all;">
+                  ENC:&lt;Base64(IV 16B)&gt;:&lt;Base64(AES256 Cipher)&gt;:&lt;Base64(HMAC-SHA256 32B)&gt;
+                </div>
+                <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:10px;">
+                  <span class="pill pill--glass">AES-256-CBC</span>
+                  <span class="pill pill--glass">Випадковий 16B IV</span>
+                  <span class="pill pill--glass">Encrypt-then-MAC (HMAC-SHA256)</span>
+                </div>
+              </div>
+
+              <div style="flex:1; display:flex; flex-direction:column; justify-content:center;">
+                <div style="font-size:14px; font-weight:700; color:#FFFFFF; margin-bottom:8px;">Захищені поля за таблицями</div>
+                <table class="data-tbl" style="color:#E2E8F0;">
+                  <thead>
+                    <tr>
+                      <th style="background:rgba(255,255,255,0.1); color:#FFF; border-color:rgba(255,255,255,0.15);">Таблиця</th>
+                      <th style="background:rgba(255,255,255,0.1); color:#FFF; border-color:rgba(255,255,255,0.15);">Зашифровані колонки</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td style="color:#93C5FD; border-color:rgba(255,255,255,0.12);"><strong>Orders</strong></td>
+                      <td style="color:#CBD5E1; border-color:rgba(255,255,255,0.12);">ClientName, Phone, Email (+ індекс PhoneHash)</td>
+                    </tr>
+                    <tr>
+                      <td style="color:#93C5FD; border-color:rgba(255,255,255,0.12);"><strong>BotAccounts</strong></td>
+                      <td style="color:#CBD5E1; border-color:rgba(255,255,255,0.12);">ClientName, Phone (+ індекс PhoneHash)</td>
+                    </tr>
+                    <tr>
+                      <td style="color:#93C5FD; border-color:rgba(255,255,255,0.12);"><strong>BotChatMessages</strong></td>
+                      <td style="color:#CBD5E1; border-color:rgba(255,255,255,0.12);">MessageText (повна таємниця переписки)</td>
+                    </tr>
+                    <tr>
+                      <td style="color:#93C5FD; border-color:rgba(255,255,255,0.12);"><strong>Reviews</strong></td>
+                      <td style="color:#CBD5E1; border-color:rgba(255,255,255,0.12);">ClientName, Comment</td>
+                    </tr>
+                    <tr>
+                      <td style="color:#93C5FD;"><strong>Users</strong></td>
+                      <td style="color:#CBD5E1;">PasswordHash (криптографічний хеш SHA-256)</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <footer class="slide-footer">
+          <span>SKI HOTEL — Захист даних</span>
+          <span>Слайд 9 / 12</span>
+        </footer>
+      </section>
+
+      <!-- SLIDE 10: BRANDBOOK & IDENTITY -->
+      <section class="slide" data-title="10. Брендбук та фірмова айдентика">
+        <header class="slide-header">
+          <div class="slide-header-left">
+            <span class="accent-bar"></span>
+            <div>
+              <div class="slide-header-kicker">Візуальна система — BRANDBOOK.html</div>
+              <h2 class="slide-header-title">Брендбук, логотипи та кольорова система Alpine Slate &amp; Ice</h2>
+            </div>
+          </div>
+          <div class="slide-header-right">
+            <img src="docs/brand/logo_light.png" alt="SKI HOTEL" class="header-logo" />
+          </div>
+        </header>
+
+        <div class="slide-body">
+          <div class="grid-2-3">
+            <div style="display:flex; flex-direction:column; gap:14px;">
+              <div class="card" style="padding:16px 18px;">
+                <div class="card-title" style="font-size:15px;"><span>Фірмова палітра кольорів (<span class="mono">Theme.cs</span>)</span></div>
+                <div class="swatch-grid">
+                  <div class="swatch-card">
+                    <div class="swatch-color" style="background:#0F1E33;"></div>
+                    <div class="swatch-info"><div class="swatch-name">SidebarBg</div><div class="swatch-hex">#0F1E33</div></div>
+                  </div>
+                  <div class="swatch-card">
+                    <div class="swatch-color" style="background:#1D6FE8;"></div>
+                    <div class="swatch-info"><div class="swatch-name">Primary</div><div class="swatch-hex">#1D6FE8</div></div>
+                  </div>
+                  <div class="swatch-card">
+                    <div class="swatch-color" style="background:#F3F6FA;"></div>
+                    <div class="swatch-info"><div class="swatch-name">BgCanvas</div><div class="swatch-hex">#F3F6FA</div></div>
+                  </div>
+                  <div class="swatch-card">
+                    <div class="swatch-color" style="background:#16A34A;"></div>
+                    <div class="swatch-info"><div class="swatch-name">Success</div><div class="swatch-hex">#16A34A</div></div>
+                  </div>
+                  <div class="swatch-card">
+                    <div class="swatch-color" style="background:#D97706;"></div>
+                    <div class="swatch-info"><div class="swatch-name">Warning</div><div class="swatch-hex">#D97706</div></div>
+                  </div>
+                  <div class="swatch-card">
+                    <div class="swatch-color" style="background:#DC2626;"></div>
+                    <div class="swatch-info"><div class="swatch-name">Danger</div><div class="swatch-hex">#DC2626</div></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card" style="padding:16px 18px; flex:1;">
+                <div class="card-title" style="font-size:15px;">Варіанти логотипа та типографіка</div>
+                <div style="display:grid; grid-template-columns:1fr 1fr 86px; gap:10px; align-items:center; flex:1;">
+                  <div style="background:#FFFFFF; border:1px solid var(--border); border-radius:8px; padding:12px; text-align:center;">
+                    <img src="docs/brand/logo_light.png" alt="Light logo" style="height:56px; width:auto;" />
+                    <div style="font-size:10px; color:var(--text-muted); margin-top:4px;">Світлий фон</div>
+                  </div>
+                  <div style="background:#0F1E33; border-radius:8px; padding:12px; text-align:center;">
+                    <img src="docs/brand/logo_dark.png" alt="Dark logo" style="height:56px; width:auto;" />
+                    <div style="font-size:10px; color:#94A3B8; margin-top:4px;">Темний фон</div>
+                  </div>
+                  <div style="background:#F8FAFC; border:1px solid var(--border); border-radius:8px; padding:10px; text-align:center;">
+                    <img src="docs/brand/app_icon.png" alt="App icon" style="height:52px; width:52px;" />
+                    <div style="font-size:10px; color:var(--text-muted); margin-top:4px;">Іконка</div>
+                  </div>
+                </div>
+                <div style="font-size:12px; color:var(--text-secondary);">
+                  Основний шрифт інтерфейсу та друкованих матеріалів: <strong>Segoe UI</strong> (Display 24–32pt, H1/H2 14–16pt, Body 10pt).
+                </div>
+              </div>
+            </div>
+
+            <div class="img-frame" style="padding:14px; background:#FFFFFF;">
+              <img src="docs/brand/brand_identity_sheet.jpg" alt="Brand Identity Sheet" />
+              <div style="font-size:12px; font-weight:600; color:var(--text-secondary); margin-top:8px;">
+                Планшет візуальної айдентики SKI HOTEL (docs/brand/brand_identity_sheet.jpg)
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <footer class="slide-footer">
+          <span>SKI HOTEL — Брендбук та айдентика</span>
+          <span>Слайд 10 / 12</span>
+        </footer>
+      </section>
+
+      <!-- SLIDE 11: MARKETING & TOUCHPOINTS -->
+      <section class="slide" data-title="11. Маркетингові матеріали та носії">
+        <header class="slide-header">
+          <div class="slide-header-left">
+            <span class="accent-bar"></span>
+            <div>
+              <div class="slide-header-kicker">Маркетинг та носії бренду</div>
+              <h2 class="slide-header-title">Фірмові носії та рекламна листівка готелю</h2>
+            </div>
+          </div>
+          <div class="slide-header-right">
+            <img src="docs/brand/logo_light.png" alt="SKI HOTEL" class="header-logo" />
+          </div>
+        </header>
+
+        <div class="slide-body" style="padding:20px 44px 16px 44px;">
+          <div style="display:grid; grid-template-columns:1.25fr 0.75fr; gap:20px; height:100%; min-height:0;">
+            <div class="card" style="padding:14px 16px; gap:8px; height:100%; min-height:0;">
+              <div class="card-title" style="font-size:15px; flex-shrink:0;">Точки контакту з гостем (Touchpoints)</div>
+              <div class="img-frame" style="flex:1; min-height:0; background:#F8FAFC;">
+                <img src="docs/brand/brand_touchpoints.jpg" alt="Brand Touchpoints" />
+              </div>
+              <p class="card-subtitle" style="font-size:12px; flex-shrink:0;">
+                Єдина візуальна мова застосовується на гостьових скі-пасах, ресепшн-матеріалах, інтерфейсі терміналу WinForms та в рекламній продукції.
+              </p>
+            </div>
+
+            <div class="card" style="padding:14px 16px; gap:8px; height:100%; min-height:0;">
+              <div class="card-title" style="font-size:15px; flex-shrink:0;"><span>Рекламна листівка (<span class="mono">FLYER.html</span>)</span></div>
+              <div class="img-frame" style="flex:1; min-height:0; background:#0F1E33;">
+                <img src="docs/brand/flyer_poster.jpg" alt="SkiHotel Flyer" />
+              </div>
+              <p class="card-subtitle" style="font-size:12px; flex-shrink:0;">
+                Офіційний макет із вбудованим брендовим логотипом <span class="mono">SKI HOTEL</span>.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <footer class="slide-footer">
+          <span>SKI HOTEL — Маркетингові матеріали</span>
+          <span>Слайд 11 / 12</span>
+        </footer>
+      </section>
+
+      <!-- SLIDE 12: CONCLUSION -->
+      <section class="slide slide--dark" data-title="12. Підсумки та перспективи">
+        <svg class="cover-bg-svg" viewBox="0 0 600 460" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M40 420 L250 110 L355 265 L425 170 L570 420 Z" stroke="#60A5FA" stroke-width="3" fill="rgba(29,111,232,0.12)" />
+        </svg>
+
+        <div class="cover-wrap">
+          <div class="cover-top">
+            <img src="docs/brand/logo_dark.png" alt="SKI HOTEL" style="height:84px; width:auto;" />
+            <span class="pill pill--glass">Підсумки проєкту</span>
+          </div>
+
+          <div style="display:grid; grid-template-columns:1.1fr 0.9fr; gap:28px; align-items:center;">
+            <div style="display:flex; flex-direction:column; gap:16px;">
+              <h2 style="font-size:38px; font-weight:800; line-height:1.15; color:#FFFFFF;">
+                Готова до роботи система для готелю повного циклу
+              </h2>
+              <p style="font-size:16px; line-height:1.55; color:#CBD5E1;">
+                Проєкт <strong style="color:#FFF;">SKI HOTEL</strong> поєднує сучасний двомовний інтерфейс, продуману бізнес-логіку контролю місткості, Telegram-бота з платежами та надійний криптографічний захист бази даних.
+              </p>
+              <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:4px;">
+                <span class="pill pill--blue" style="background:#1D6FE8; color:#FFF;">25 публічних класів</span>
+                <span class="pill pill--glass">6 SQL-таблиць</span>
+                <span class="pill pill--glass">UK / EN локалізація</span>
+                <span class="pill pill--glass">AES-256 + HMAC-SHA256</span>
+              </div>
+            </div>
+
+            <div style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.14); border-radius:12px; padding:24px; display:flex; flex-direction:column; gap:14px;">
+              <div style="font-size:16px; font-weight:700; color:#93C5FD;">Напрямки подальшого розвитку</div>
+              <ul class="clean-list" style="--text-secondary:#CBD5E1;">
+                <li style="color:#E2E8F0;"><strong style="color:#FFF;">Хмарна БД та REST API:</strong> перехід з LocalDB на виділений SQL Server / веб-сервіс.</li>
+                <li style="color:#E2E8F0;"><strong style="color:#FFF;">Онлайн-еквайринг:</strong> підключення бойового платіжного провайдера замість тестового токена.</li>
+                <li style="color:#E2E8F0;"><strong style="color:#FFF;">Авторезервування складу:</strong> списання конкретних пар лиж зі складу під час підтвердження броні.</li>
+                <li style="color:#E2E8F0;"><strong style="color:#FFF;">Експорт звітів:</strong> формування фінансових актів та квитанцій у PDF / Excel.</li>
+              </ul>
+            </div>
+          </div>
+
+          <div style="display:flex; align-items:center; justify-content:space-between; border-top:1px solid rgba(255,255,255,0.14); padding-top:18px;">
+            <div style="font-size:22px; font-weight:800; color:#FFFFFF;">Дякуємо за увагу! Запитання?</div>
+            <div style="font-size:13px; color:#94A3B8;">BRANDBOOK.html &bull; FLYER.html &bull; SkiHotel Solution</div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <span>SKI HOTEL — Підсумки</span>
+          <span>Слайд 12 / 12</span>
+        </div>
+      </section>
+
+    </div>
+  </div>
+
+  <div class="progress-track">
+    <div class="progress-fill" id="progressFill"></div>
+  </div>
+
+  <div class="controls-bar">
+    <div class="ctrl-left">
+      <img src="docs/brand/app_icon.png" alt="SkiHotel" />
+      <span>SKI HOTEL — Презентація</span>
+    </div>
+
+    <div class="ctrl-center">
+      <button class="ctrl-btn" id="btnPrev" type="button" title="Попередній слайд (Стрілка вліво)">&larr; Назад</button>
+      <select class="slide-select" id="slideSelect" aria-label="Вибір слайду"></select>
+      <span class="ctrl-counter" id="slideCounter">1 / 12</span>
+      <button class="ctrl-btn" id="btnNext" type="button" title="Наступний слайд (Стрілка вправо / Пробіл)">Далі &rarr;</button>
+    </div>
+
+    <div class="ctrl-right">
+      <button class="ctrl-btn" id="btnFullscreen" type="button" title="Повноекранний режим (F)">На весь екран</button>
+      <button class="ctrl-btn ctrl-btn--primary" id="btnPrint" type="button" title="Експортувати презентацію у PDF (Ctrl+P)">Зберегти PDF</button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const slides = Array.from(document.querySelectorAll('.slide'));
+      const deckScaler = document.getElementById('deckScaler');
+      const slideSelect = document.getElementById('slideSelect');
+      const slideCounter = document.getElementById('slideCounter');
+      const progressFill = document.getElementById('progressFill');
+      const btnPrev = document.getElementById('btnPrev');
+      const btnNext = document.getElementById('btnNext');
+      const btnFullscreen = document.getElementById('btnFullscreen');
+      const btnPrint = document.getElementById('btnPrint');
+
+      let currentIndex = 0;
+
+      slides.forEach((s, idx) => {
+        const opt = document.createElement('option');
+        opt.value = String(idx);
+        opt.textContent = s.getAttribute('data-title') || ('Слайд ' + (idx + 1));
+        slideSelect.appendChild(opt);
+      });
+
+      function updateScale() {
+        const padX = 32;
+        const padY = 24;
+        const availW = window.innerWidth - padX;
+        const availH = window.innerHeight - 58 - padY;
+        const scale = Math.max(0.25, Math.min(availW / 1280, availH / 720));
+        deckScaler.style.transform = 'scale(' + scale.toFixed(4) + ')';
+      }
+
+      function showSlide(index) {
+        const clamped = Math.max(0, Math.min(slides.length - 1, index));
+        currentIndex = clamped;
+
+        slides.forEach((s, idx) => {
+          s.classList.toggle('active', idx === currentIndex);
+        });
+
+        slideSelect.value = String(currentIndex);
+        slideCounter.textContent = (currentIndex + 1) + ' / ' + slides.length;
+        progressFill.style.width = (((currentIndex + 1) / slides.length) * 100).toFixed(2) + '%';
+        btnPrev.disabled = currentIndex === 0;
+        btnNext.disabled = currentIndex === slides.length - 1;
+      }
+
+      btnPrev.addEventListener('click', () => showSlide(currentIndex - 1));
+      btnNext.addEventListener('click', () => showSlide(currentIndex + 1));
+      slideSelect.addEventListener('change', (e) => showSlide(parseInt(e.target.value, 10) || 0));
+
+      btnFullscreen.addEventListener('click', () => {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen().catch(() => {});
+        } else {
+          document.exitFullscreen().catch(() => {});
+        }
+      });
+
+      btnPrint.addEventListener('click', () => window.print());
+
+      document.addEventListener('keydown', (e) => {
+        if (e.target && (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT')) return;
+        if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
+          e.preventDefault();
+          showSlide(currentIndex + 1);
+        } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+          e.preventDefault();
+          showSlide(currentIndex - 1);
+        } else if (e.key === 'Home') {
+          e.preventDefault();
+          showSlide(0);
+        } else if (e.key === 'End') {
+          e.preventDefault();
+          showSlide(slides.length - 1);
+        } else if (e.key === 'f' || e.key === 'F') {
+          btnFullscreen.click();
+        }
+      });
+
+      window.addEventListener('resize', updateScale);
+      updateScale();
+      const params = new URLSearchParams(window.location.search);
+      const reqSlide = parseInt(params.get('slide') || '1', 10);
+      showSlide(isNaN(reqSlide) ? 0 : reqSlide - 1);
+    })();
+  </script>
+</body>
+</html>
